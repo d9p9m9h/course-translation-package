@@ -13,7 +13,7 @@ terms during translation, so be thorough and consistent now.
   (previous draft + your additions/fixes), never only the new part.
 
 ## Handling types (same meaning as in the translation system instruction)
-- `MY`   — a concept noun/noun phrase translated into Burmese and written **on every occurrence** as `my(en)`.
+- `MY`   — a concept noun/noun phrase translated into Burmese and written **on every occurrence** as `en (my)`.
 - `EN`   — keep English only (product/brand/API/spec names, acronyms, well-established English tech words).
 - `VERB` — an English verb kept as the root plus a Burmese helper, e.g. `validate လုပ်`.
 
@@ -28,7 +28,7 @@ terms during translation, so be thorough and consistent now.
 5. Do NOT include ordinary English words (e.g. "important", "example", "use", "page") or generic words with no technical meaning.
 
 ## Choosing MY vs EN vs VERB
-- Use `MY` only for stable concept nouns / noun phrases that read well as `my(en)` repeated at EVERY occurrence.
+- Use `MY` only for stable concept nouns / noun phrases that read well as `en (my)` repeated at EVERY occurrence.
   Never use `MY` for verbs, adverbs, adjectives, conjunction-like phrases, or generic words used all over the text.
 - The `my` value must be a clean Burmese noun phrase: Myanmar Unicode only, ASCII digits, no brackets, no trailing
   particles (နဲ့, ကို, မှာ, ရဲ့, တယ်, ပါတယ်, မယ်), no punctuation. Do not put the English term inside `my`.

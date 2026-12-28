@@ -15,6 +15,7 @@ chapters:
 #   url: https://example.com/course
 #   linkSelector: "nav a[href*='/course/']"
 #   include: "/course/.+"           # optional regex filter
+#   keepQuery: false                # query strings (?continue=...) are stripped unless true
 
 selectors:
   content: "main" # ONE css selector for the lesson body
@@ -25,6 +26,14 @@ selectors:
     - ".cookie-banner"
   # expand: ['button[aria-expanded="false"]', '[role="tab"]']   # clicked inside content
   # reveal: ['details', '[role="tabpanel"]']                    # un-hidden before saving
+
+# Optional deterministic clean-up of the scraped Markdown (regex strings). Run on existing files with:
+#   npm run clean:source -- --course <slug>
+# cleanup:
+#   titleStrip: ['\\s*Stay organized with collections.*$']   # removed from the title / H1
+#   dropBlocks: []      # multi-line regex (flags gm), every match deleted
+#   dropSections: []    # heading regex; the heading and its content are deleted, e.g. '^#{2,4}\\s+Quiz\\s*$'
+#   dropLines: []       # whole-line regex, e.g. 'Was this helpful\\?'
 
 validation:
   codeBlocks: exact # exact | lenient (lenient ignores comments inside code)

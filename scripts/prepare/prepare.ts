@@ -10,9 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_DIR, courseDirs, ensureDirs, loadConfig } from '../lib/config.js';
-import { loadFixedPhrases, loadGlossary, termRegex } from '../lib/glossary.js';
+import { checkGlossaryFrozen, loadFixedPhrases, loadGlossary, termRegex } from '../lib/glossary.js';
 import { loadManifest, selectChapters } from '../lib/manifest.js';
 import { splitFrontmatter } from '../lib/markdown.js';
+import { writePromptRecord } from '../lib/promptrecord.js';
 
 const { values: args } = parseArgs({
 	options: {
@@ -137,6 +138,11 @@ function main(): void {
 	const fixedPhrases = loadFixedPhrases(cfg.slug);
 	const maxChars = Number(args['max-chars']) || 0;
 
+	if (args.mode !== 'teach') {
+		const frozen = checkGlossaryFrozen(cfg.slug);
+		if (!frozen.ok) console.log(`! glossary: ${frozen.message}\n`);
+	}
+
 	const sysFile = path.join(CONFIG_DIR, 'system-instruction.md');
 	const styleFile = path.join(CONFIG_DIR, 'style-guide.md');
 	if (!fs.existsSync(sysFile)) console.log(`! missing ${sysFile}`);
@@ -174,7 +180,7 @@ function main(): void {
 				'1. **Different Angle**: NEVER repeat or paraphrase what the chapter already explains. Give under-the-hood mechanics, runtime behavior, production pitfalls, or architectural trade-offs.',
 				'2. **NO Real-Life Analogies**: Do NOT use real-life/everyday metaphors (`လက်တွေ့ဘဝ`, `နေ့စဉ်ဘဝ`, `real-life`, `real-world`, restaurants, traffic, etc.).',
 				'3. Output format: Preceded by `<!-- AFTER: Heading Text -->` then `> [!tip] Tech Section: <Focus>` (no fenced code blocks inside).',
-				'4. Follow `MY` = always `my(en)` and `EN` = English-only rules.',
+				'4. Follow `MY` = always `en (my)` and `EN` = English-only rules.',
 				'',
 				'## Translated Chapter',
 				'',
@@ -187,6 +193,8 @@ function main(): void {
 			console.log(`ok ${entry.id} -> ${path.relative(process.cwd(), outFile)} [teach mode]`);
 			continue;
 		}
+
+		writePromptRecord(dirs.reports, entry.id, sourceHash);
 
 		let body = src.body.trim();
 		if (args.placeholders) {
@@ -205,11 +213,11 @@ function main(): void {
 		const glossaryLines = matched.length
 			? matched.map((t) => {
 				const al = t.aliases?.length ? ` (aliases: ${t.aliases.join(', ')})` : '';
-				if (t.handling === 'MY') return `- \`${t.en}\`${al} -> **MY**: ALWAYS write \`${t.my}(${t.en})\` on EVERY occurrence`;
+				if (t.handling === 'MY') return `- \`${t.en}\`${al} -> **MY**: ALWAYS write \`${t.en} (${t.my})\` on EVERY occurrence`;
 				if (t.handling === 'VERB') return `- \`${t.en}\`${al} -> **VERB**: keep English root + Burmese helper (e.g. \`${t.my ?? t.en + ' လုပ်'}\`)`;
 				return `- \`${t.en}\`${al} -> **EN**: keep English only`;
 			})
-			: ['- (No matching glossary terms — note any new technical terms for config/new-terms.md)'];
+			: ['- (No matching glossary terms — the glossary is frozen: do not invent new glossary terms; keep technical identifiers in English)'];
 
 		const matchedPhrases = fixedPhrases.filter((p) => body.toLowerCase().includes(p.en.toLowerCase()));
 		const phraseLines = matchedPhrases.map((p) => `- "${p.en}" -> "${p.my}"`);

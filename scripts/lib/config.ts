@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { parseCleanupConfig, type CleanupConfig } from './cleanup.js';
 
 export interface ChapterRef {
 	id: string;
@@ -13,13 +14,14 @@ export interface CourseConfig {
 	title: string;
 	license: string;
 	chapters: ChapterRef[];
-	discover?: { url: string; linkSelector: string; include?: string };
+	discover?: { url: string; linkSelector: string; include?: string; keepQuery?: boolean }; // query strings (?continue=...) are stripped unless keepQuery
 	selectors: {
 		content: string; // main content container (single CSS selector)
 		remove: string[]; // elements removed before conversion (added to the defaults)
 		expand: string[]; // clicked inside content (accordions, tabs)
 		reveal: string[]; // un-hidden inside the page before saving HTML
 	};
+	cleanup: CleanupConfig; // deterministic Markdown clean-up after conversion (see lib/cleanup.ts)
 	validation: {
 		codeBlocks: 'exact' | 'lenient'; // lenient ignores code comments (they may be translated)
 		inlineCode: 'warn' | 'error' | 'off';
@@ -28,7 +30,7 @@ export interface CourseConfig {
 		minBurmeseRatio: number; // Myanmar letters / (Myanmar + Latin letters) in prose
 		teachingCallout: string; // label of the teaching callout, e.g. "Tech Section" ('' = none)
 		techSectionForbidden: string[]; // words that must not appear inside teaching callouts
-		glossary: 'warn' | 'error' | 'off'; // MY terms must always be written as my(en)
+		glossary: 'warn' | 'error' | 'off'; // MY terms must always be written as en (my)
 	};
 }
 
@@ -109,6 +111,7 @@ export function loadConfig(slug: string): CourseConfig {
 			expand: sel.expand ?? [...DEFAULTS.selectors.expand],
 			reveal: sel.reveal ?? [...DEFAULTS.selectors.reveal],
 		},
+		cleanup: parseCleanupConfig(user.cleanup, dirs.config),
 		validation: {
 			...DEFAULTS.validation,
 			techSectionForbidden: [...DEFAULTS.validation.techSectionForbidden],

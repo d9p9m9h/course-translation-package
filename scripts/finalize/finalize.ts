@@ -2,6 +2,7 @@
  * Finalize stage:
  *   --stage translated : auto-merge *.part-*.md if present, unwrap outer ```markdown fence,
  *                        restore @@CODE_n@@ & @@IMG_n@@ placeholders if used, stamp source_hash frontmatter
+ *                        (the hash the PROMPT was built from, so a source change in between is flagged STALE)
  *   --stage reviewed   : validate 03-reviewed/<id>.md and stamp reviewed frontmatter
  *   --stage approved   : require 0 errors on 03-reviewed/<id>.md, mark approved, optionally --export <obsidian-dir>
  *
@@ -15,6 +16,7 @@ import { courseDirs, ensureDirs, loadConfig } from '../lib/config.js';
 import { hashBody } from '../lib/hash.js';
 import { loadManifest, saveManifest, selectChapters } from '../lib/manifest.js';
 import { splitFrontmatter, unwrapOuterMarkdownFence } from '../lib/markdown.js';
+import { readPromptRecord } from '../lib/promptrecord.js';
 import { validateChapter } from '../validate/validate.js';
 
 const { values: args } = parseArgs({
@@ -138,6 +140,26 @@ function main(): void {
 
 		for (const pw of placeholderRes.warnings) console.log(`  ! ${entry.id}: ${pw}`);
 
+		// Which source version was this translation made from?
+		let stampHash = srcHash;
+		let staleSource = false;
+		if (args.stage === 'translated') {
+			const recorded = readPromptRecord(dirs.reports, entry.id);
+			if (!recorded) {
+				console.log(`  ! ${entry.id}: no prompt record found (run "npm run prompt" first) - stamping the current source hash`);
+			} else if (recorded !== srcHash) {
+				console.log(`  ! ${entry.id}: source changed after the prompt was prepared - stamping the OLD hash so validate reports STALE_TRANSLATION`);
+				stampHash = recorded;
+				staleSource = true;
+			}
+		} else {
+			// reviewed / approved: keep the hash the translation was made from, never re-stamp with the current one
+			const trFile = path.join(dirs.translated, `${entry.id}.md`);
+			const trFm = fs.existsSync(trFile) ? splitFrontmatter(fs.readFileSync(trFile, 'utf8')).fm : null;
+			const carried = cleaned.fm?.source_hash ?? trFm?.source_hash;
+			if (typeof carried === 'string' && carried) stampHash = carried;
+		}
+
 		const now = new Date().toISOString();
 		const title = extractH1(placeholderRes.body) ?? (src.fm?.title ? String(src.fm.title) : entry.title ?? entry.id);
 
@@ -147,7 +169,8 @@ function main(): void {
 			title,
 			course: cfg.title,
 			source_url: src.fm?.source_url ?? entry.url,
-			source_hash: srcHash,
+			source_hash: stampHash,
+			...(cfg.license ? { license: cfg.license } : {}),
 			status: args.stage,
 			updated_at: now,
 		};
@@ -173,7 +196,8 @@ function main(): void {
 		entry.errors = errors.length;
 		entry.warnings = warnings.length;
 		entry.updatedAt = now;
-		if (errors.length === 0) entry.sourceChanged = undefined;
+		if (errors.length === 0 && !staleSource) entry.sourceChanged = undefined;
+		if (staleSource) entry.sourceChanged = true;
 
 		if (args.stage === 'translated') {
 			if (['pending', 'scraped', 'converted'].includes(entry.status)) entry.status = 'translated';

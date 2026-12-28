@@ -8,6 +8,7 @@ Review `<course-slug>` chapter `<chapter-id>` (ask for `<slug>` and `<id>` if no
 
 - **DO NOT** edit `01-source/<id>.md` or `02-translated/<id>.md`.
 - Write the full review ONLY to `courses/<slug>/reports/<id>.review.md`.
+- The course glossary is **frozen** (built once for the whole course before translation). Audit the use of existing terms only; do **NOT** propose, collect or add new glossary terms.
 
 **Steps**:
 
@@ -30,5 +31,4 @@ Review `<course-slug>` chapter `<chapter-id>` (ask for `<slug>` and `<id>` if no
      - Check whether it adds a **genuinely different technical angle** from the chapter (flag if repetitive/redundant and suggest a sharper technical angle).
      - Flag ANY real-life analogy (`လက်တွေ့ဘဝ`, `နေ့စဉ်ဘဝ`, everyday metaphors) for removal.
    - **5. Formatting, Anchors & Mermaid**: Check `#anchor` links, table alignment, inline code spacing, and any `[DIAGRAM: ...]` placeholders.
-   - **6. Candidate New Terms**: Table of unfamiliar terms to add to `config/new-terms.md`.
-   - **7. Numbered Fix Checklist**: Exact actionable items for `/apply-fixes`.
+   - **6. Numbered Fix Checklist**: Exact actionable items for `/apply-fixes`.

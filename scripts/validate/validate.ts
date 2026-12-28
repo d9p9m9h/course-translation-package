@@ -232,45 +232,53 @@ function checkGlossary(
 		const srcCount = (maskedSrc.match(enRe) ?? []).length;
 
 		if (t.handling === 'MY' && t.my) {
-			const pairedRe = new RegExp(`${escapeRe(t.my)}\\s*\\(\\s*(?:${enGroup})\\s*\\)`, 'gi');
+			// required format: en (my), e.g. performance (စွမ်းဆောင်ရည်)
+			const pairedRe = new RegExp(`(?<![A-Za-z-])(?:${enGroup})\\s*\\(\\s*${escapeRe(t.my)}\\s*\\)`, 'gi');
 			const pairedCount = (maskedTr.match(pairedRe) ?? []).length;
 			let remainingTr = maskedTr.replace(pairedRe, MASK);
+
+			const reversedRe = new RegExp(`${escapeRe(t.my)}\\s*\\(\\s*(?:${enGroup})\\s*\\)`, 'gi');
+			const reversedCount = (remainingTr.match(reversedRe) ?? []).length;
+			remainingTr = remainingTr.replace(reversedRe, MASK);
 
 			const bareMyRe = new RegExp(escapeRe(t.my), 'g');
 			const bareMyCount = (remainingTr.match(bareMyRe) ?? []).length;
 			remainingTr = remainingTr.replace(bareMyRe, MASK);
 
 			const bareEnCount = (remainingTr.match(enRe) ?? []).length;
+			const want = `${t.en} (${t.my})`;
 
+			if (reversedCount > 0) {
+				add(level, 'GLOSSARY_MY_REVERSED', `"${t.en}" is written in the old my(en) order ${reversedCount} time(s). Write it as ${want}.`);
+			}
 			if (bareMyCount > 0) {
 				add(
 					level,
 					'GLOSSARY_MY_MISSING_EN',
-					`"${t.my}" appears ${bareMyCount} time(s) without "(${t.en})". MY terms must ALWAYS be written as ${t.my}(${t.en}).`,
+					`"${t.my}" appears ${bareMyCount} time(s) without the English term. MY terms must ALWAYS be written as ${want}.`,
 				);
 			}
 			if (bareEnCount > 0) {
 				add(
 					level,
 					'GLOSSARY_MY_MISSING_MY',
-					`"${t.en}" appears ${bareEnCount} time(s) without "${t.my}(...)". MY terms must ALWAYS be written as ${t.my}(${t.en}).`,
+					`"${t.en}" appears ${bareEnCount} time(s) without "(${t.my})". MY terms must ALWAYS be written as ${want}.`,
 				);
 			}
-			if (srcCount > 0 && pairedCount === 0 && bareMyCount === 0 && bareEnCount === 0) {
-				add(
-					level,
-					'GLOSSARY_TERM_DROPPED',
-					`Source uses "${t.en}" (${srcCount}x), but "${t.my}(${t.en})" was not found in translation.`,
-				);
+			if (srcCount > 0 && pairedCount === 0 && reversedCount === 0 && bareMyCount === 0 && bareEnCount === 0) {
+				add(level, 'GLOSSARY_TERM_DROPPED', `Source uses "${t.en}" (${srcCount}x), but "${want}" was not found in translation.`);
 			}
 			maskedTr = remainingTr.replace(enRe, MASK);
 		} else if (t.handling === 'VERB') {
-			const wrappedRe = new RegExp(`[\\u1000-\\u109F]\\s*\\(\\s*(?:${enGroup})\\s*\\)`, 'gi');
+			const wrappedRe = new RegExp(
+				`[\\u1000-\\u109F]\\s*\\(\\s*(?:${enGroup})\\s*\\)|(?<![A-Za-z-])(?:${enGroup})\\s*\\(\\s*[\\u1000-\\u109F][\\u1000-\\u109F\\s]*\\)`,
+				'i',
+			);
 			if (wrappedRe.test(maskedTr)) {
 				add(
 					level,
 					'GLOSSARY_VERB_BRACKET',
-					`VERB term "${t.en}" used my(${t.en}) brackets; write English root + Burmese helper (e.g. "${t.my ?? t.en + ' လုပ်'}").`,
+					`VERB term "${t.en}" was glossed in brackets; write English root + Burmese helper (e.g. "${t.my ?? t.en + ' လုပ်'}").`,
 				);
 			}
 			const trCount = (maskedTr.match(enRe) ?? []).length;
@@ -283,12 +291,15 @@ function checkGlossary(
 			}
 			maskedTr = maskedTr.replace(enRe, MASK);
 		} else {
-			const wrappedRe = new RegExp(`[\\u1000-\\u109F]\\s*\\(\\s*(?:${enGroup})\\s*\\)`, 'gi');
+			const wrappedRe = new RegExp(
+				`[\\u1000-\\u109F]\\s*\\(\\s*(?:${enGroup})\\s*\\)|(?<![A-Za-z-])(?:${enGroup})\\s*\\(\\s*[\\u1000-\\u109F][\\u1000-\\u109F\\s]*\\)`,
+				'i',
+			);
 			if (wrappedRe.test(maskedTr)) {
 				add(
 					level,
 					'GLOSSARY_EN_TRANSLATED',
-					`EN term "${t.en}" was written in my(${t.en}) format; keep EN terms in English only.`,
+					`EN term "${t.en}" was glossed in brackets; keep EN terms in English only.`,
 				);
 			}
 			const trCount = (maskedTr.match(enRe) ?? []).length;
