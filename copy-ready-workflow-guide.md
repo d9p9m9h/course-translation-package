@@ -27,7 +27,7 @@ npm run validate -- --course _demo
 npm run status -- --course _demo
 ```
 
-*Expected Demo Result*: `01-good` = `ok (0 error(s), 1 warning(s))`, `02-bad` = `x (9 error(s), 1 warning(s))`
+*Expected Demo Result*: `ok 01-good [translated] (0 error(s), 1 warning(s))`, `x 02-bad [translated] (9 error(s), 3 warning(s))` (`_demo` မှာ raw HTML မပါလို့ `convert` မလိုပါ၊ `validate` နဲ့ `status` ပဲ run ပါ)
 
 ---
 
@@ -35,7 +35,7 @@ npm run status -- --course _demo
 
 ### Step A1: Course Folder ပြင်ဆင်ခြင်း
 
-- **Ready-made starter များ**: `courses/webdev-learn-html/` နဲ့ `courses/webdev-learn-html/` ကို အသင့်သုံးနိုင်ပါတယ်။
+- **Ready-made starter များ**: `courses/webdev-learn-html/` နဲ့ `courses/nextjs-seo/` ကို အသင့်သုံးနိုင်ပါတယ်။
 
 - **Course အသစ် (ဥပမာ `webdev-learn-css`)**: `courses/_template` (သို့ `courses/webdev-learn-html`) ကို `courses/<slug>` အဖြစ် copy ကူးပြီး `course.yml` ကို ပြင်ပါ။
 
@@ -90,11 +90,40 @@ npm run scrape -- --course webdev-learn-html --images
   npm run convert -- --course webdev-learn-html --images
   ```
 
-### Step A5: Glossary ပြင်ဆင်ခြင်း (Optional)
+- **Scrape ပြီးသား `01-source` ကို သန့်စင်ခြင်း** *(browser/raw HTML မလိုပါ)*: `course.yml` ထဲက `cleanup:` block (title ရောနေတဲ့ "Stay organized with collections" စာ၊ "On this page" TOC၊ Previous/Next link၊ quiz အဖြေ၊ "Was this helpful?") ကို ရှိပြီးသား ဖိုင်တွေပေါ် တိုက်ရိုက်သုံးပါ။ `source_url` ကိုလည်း `course.yml` ရဲ့ query မပါတဲ့ URL နဲ့ ညှိပေးပါတယ်။
 
-- Global terms (`config/glossary.yml`) အပြင် ဒီ course သီးသန့် terms တွေကို `courses/<slug>/glossary.yml` မှာ ဖြည့်ပါ။
+  ```bash
+  npm run clean:source -- --course webdev-learn-html --dry-run   # ဘာပြောင်းမလဲ အရင်ကြည့်
+  npm run clean:source -- --course webdev-learn-html
+  ```
 
-- မှတ်စု/ဇယားဟောင်း ရှိရင် Copilot Chat မှာ `/convert-glossary` ခေါ်ပြီး YAML ပြောင်းနိုင်ပါတယ်။
+  Scrape/convert အသစ်တွေမှာ `cleanup:` ကို အလိုအလျောက် သုံးပါတယ်။ Chapter ဘာသာပြန်ပြီးသားဆို body ပြောင်းရင် `sourceChanged: true` ပေါ်ပါမယ်။
+
+### Step A5: Course Glossary တည်ဆောက်ခြင်း (ဘာသာမပြန်ခင် — မဖြစ်မနေ)
+
+Glossary ကို ဘာသာပြန်နေရင်းနဲ့ ဆက်ရှာမှာ မဟုတ်တော့ပါ (`config/new-terms.md` ကို ဖျက်ပြီး၊ review ထဲက "Candidate New Terms" ကိုလည်း ဖယ်ပြီးပါပြီ)။ Chapter အားလုံး scrape/clean ပြီးရင် Course တစ်ခုလုံးကို AI Studio ကို တစ်ခါတည်း ပေးပြီး glossary ကို ဒီအဆင့်မှာ အပြီးသတ်ပါ။
+
+1. **Prompt ထုတ်ပါ**:
+
+   ```bash
+   npm run glossary:prompt -- --course webdev-learn-html
+   ```
+
+   → `reports/glossary-prompt.md` (chapter အားလုံး + ရှိပြီးသား glossary စာရင်း)။ Code block တွေကို `[code block omitted]` လုပ်ပေးလို့ token သက်သာပါတယ်၊ ထားချင်ရင် `--keep-code`။ Course အရမ်းကြီးရင် `--max-chars 450000` နဲ့ part ခွဲပါ (part N ကို မေးတဲ့အခါ part N-1 ရဲ့ YAML အဖြေကို prompt ထဲက "Previous draft" မှာ paste ပါ)။
+2. **AI Studio**: System Instructions မှာ `config/glossary-builder-instruction.md` ကို paste၊ Search/URL tools ပိတ်၊ Thinking effort မြင့်မြင့်ထားပြီး `--- USER PROMPT ---` အောက်က စာအားလုံးကို Chat ထဲ paste ပါ။
+3. **အဖြေ YAML ကို သိမ်းပါ**: `courses/<slug>/glossary.draft.yml` (```yaml fence ပါလာလည်း ရပါတယ်)။
+4. **Human Gate — ကိုယ်တိုင်ကြည့်ပါ**: `note: "REVIEW: ..."` ပါတဲ့ term တွေကို ဆုံးဖြတ်ပြီး note ကို ဖျက်ပါ။ Burmese ဝေါဟာရတွေ ကိုယ်တိုင်ပြင်လို့ရပါတယ်။
+5. **Freeze လုပ်ပါ**:
+
+   ```bash
+   npm run glossary:finalize -- --course webdev-learn-html --dry-run   # စစ်ကြည့်ရုံ
+   npm run glossary:finalize -- --course webdev-learn-html --prune-unused
+   ```
+
+   Script က စစ်တာတွေ: handling/`my` ပြည့်စုံမှု၊ `my` ထဲက ကွင်းစကွင်းပိတ်/Myanmar digit/Zawgyi၊ `en` ထပ်နေမှု၊ `my` တူနေတဲ့ term နှစ်ခု၊ `config/glossary.yml` နဲ့ တူနေတာ (ဖယ်ပေး)၊ chapter ထဲမှာ တကယ်ပါမပါ၊ ဖြေမပြီးသေးတဲ့ `REVIEW:` note။ Draft ထဲမှာ မပါပေမဲ့ လက်ရှိ `glossary.yml` မှာ ရှိတဲ့ course-only term တွေကို ဆက်ထိန်းထားပေးပါတယ် (ဖျက်ချင်ရင် အောက်က အဆင့် ၆)။ Error ရှိရင် ဘာမှ မရေးပါ။ အောင်ရင် `glossary.yml` (စနစ်သုံး)၊ `glossary.md` (ဖတ်ရန် final version)၊ `glossary.lock.json` ထွက်ပါမယ်။
+6. **Freeze ပြီးနောက် ပြောင်းချင်ရင်**: `glossary.yml` ကို ပြင်ပြီး `npm run glossary:finalize -- --course <slug> --input courses/<slug>/glossary.yml` ပြန် run ပါ။ ဒီလို မလုပ်ဘဲ `glossary.yml` ကို ပြင်ရင် `npm run prompt` က `! glossary: ... changed after it was frozen` ဆိုပြီး သတိပေးပါမယ်။
+
+`glossary.yml` ကို AI Studio ကို သီးသန့် upload လုပ်စရာ မလိုပါ — `npm run prompt` က chapter တစ်ခုချင်းမှာ ပါတဲ့ term တွေကိုပဲ ရွေးထည့်ပေးပါတယ်။
 
 ---
 
@@ -167,7 +196,7 @@ VS Code Copilot Chat (Model: `meta/muse-ember-1.1:free`) မှာ အောက�
    /review-chapter course: webdev-learn-html chapter: 01-welcome
    ```
 
-   → `reports/01-welcome.review.md` ထွက်လာမယ် (Glossary `my(en)` စစ်ချက်၊ Tech Section ရှုထောင့်ကွဲ/real-life analogy ပါမပါ စစ်ချက်၊ New Terms candidate တွေ ပါမယ်)။
+   → `reports/01-welcome.review.md` ထွက်လာမယ် (Glossary `my(en)` စစ်ချက်၊ Tech Section ရှုထောင့်ကွဲ/real-life analogy ပါမပါ စစ်ချက်ပါမယ်။ Glossary ကို frozen ဖြစ်လို့ term အသစ် အကြံပြုချက် မပါပါ)။
 
 2. *(Optional — `--mode translate` နဲ့ ဘာသာပြန်သီးသန့် လုပ်ခဲ့ရင်)* **Tech Section ထည့်ခြင်း**:
 
@@ -205,7 +234,7 @@ npm run validate -- --course webdev-learn-html --chapter 01-welcome --stage revi
 
 - [ ] `#anchor` link တွေ (warning ပြထားရင်) ဘာသာပြန် heading နဲ့ ကိုက်ရဲ့လား
 - [ ] Tech Section က မူရင်းစာပိုဒ်ကို ထပ်ပြန်မပြောဘဲ ရှုထောင့်အသစ်နဲ့ ရှင်းထားပြီး လက်တွေ့ဘဝနှိုင်းယှဉ်ချက် မပါဘူးလား
-- [ ] `reports/<id>.review.md` ထဲက New Terms တွေကို `config/new-terms.md` (သို့) `glossary.yml` ထဲ ထည့်သင့်တာ ထည့်ပြီးပြီလား
+- [ ] Glossary က frozen ဖြစ်နေသေးလား (`npm run prompt` မှာ `! glossary:` သတိပေးချက် မပေါ်ဘူးလား)
 - [ ] Quiz အဖြေတွေ မူရင်းအတိုင်း ထိန်းထားရဲ့လား
 
 အားလုံး စိတ်ကြိုက်ဖြစ်ရင် **Approve** (နဲ့ **Obsidian Export**) လုပ်ပါ:
@@ -250,6 +279,9 @@ npm run status -- --course webdev-learn-html
 | --- | --- | --- |
 | `npm run scrape -- --course X` | Browser ဖွင့်၊ expand လုပ်၊ `00-raw` + `01-source` ထုတ် | `--discover`, `--chapter ID`, `--headed`, `--force`, `--images`, `--no-convert`, `--storage-state PATH`, `--delay MS` |
 | `npm run convert -- --course X` | `00-raw` HTML ကနေ offline Markdown ပြန်ထုတ် | `--chapter ID`, `--images` |
+| `npm run clean:source -- --course X` | `01-source` ကို `cleanup:` rule နဲ့ ပြန်သန့်စင် (browser မလို) | `--chapter ID`, `--dry-run` |
+| `npm run glossary:prompt -- --course X` | Course တစ်ခုလုံးအတွက် glossary-builder prompt ထုတ် (`reports/glossary-prompt.md`) | `--max-chars N`, `--keep-code` |
+| `npm run glossary:finalize -- --course X` | AI Studio ရဲ့ `glossary.draft.yml` ကို စစ်၊ ပြင်၊ freeze (`glossary.yml` + `glossary.md` + lock) | `--input FILE`, `--prune-unused`, `--allow-review`, `--dry-run` |
 | `npm run prompt -- --course X` | AI Studio prompt (`reports/<id>.prompt.md`) ထုတ် | `--chapter ID`, `--mode full\|translate\|teach`, `--placeholders`, `--max-chars N` |
 | `npm run finalize -- --course X` | Clean, merge parts, restore placeholders, stamp frontmatter, export | `--chapter ID`, `--stage translated\|reviewed\|approved`, `--export DIR` |
 | `npm run validate -- --course X` | Structure, code, link, image, glossary, Tech Section, Zawgyi စစ် | `--chapter ID`, `--stage translated\|reviewed`, `--strict` |
@@ -272,6 +304,8 @@ npm run status -- --course webdev-learn-html
 ---
 
 ### ဘာသာမပြန်ခင် သင့် `04-metadata.md` ကို စစ်ကြည့်ပေးချက် (အရမ်းအရေးကြီး!)
+
+> **Update**: အောက်ပါ ပြဿနာတွေကို `course.yml` ရဲ့ `cleanup:` block နဲ့ `npm run clean:source` က အလိုအလျောက် ဖယ်ပေးပါပြီ (Step A4 ကြည့်ပါ)။ ပြီးမှ Step A5 (glossary) ကို လုပ်ပါ။
 
 ပထမဆုံး scrape ဖြစ်တာမို့ `04-metadata.md` ကို ဖတ်ကြည့်တဲ့အခါ **ပုံတွေ (`../assets/*.png`) နဲ့ markdown structure ကောင်းကောင်း ထွက်လာပေမဲ့** ဘာသာမပြန်ခင် ပြင်သင့်တဲ့ အချက် **၃ ခု** တွေ့ရပါတယ်:
 

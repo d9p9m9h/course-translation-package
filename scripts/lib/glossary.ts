@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { CONFIG_DIR, courseDirs } from './config.js';
+import { sha256 } from './hash.js';
 
 export type TermHandling = 'MY' | 'EN' | 'VERB';
 
@@ -9,7 +10,7 @@ export interface GlossaryTerm {
 	en: string;
 	aliases?: string[];
 	my?: string; // required for MY; recommended pattern (e.g. "deploy လုပ်") for VERB
-	handling: TermHandling; // MY = always my(en); EN = English only; VERB = English root + Burmese helper
+	handling: TermHandling; // MY = always en (my); EN = English only; VERB = English root + Burmese helper
 	note?: string;
 }
 
@@ -20,7 +21,7 @@ export interface FixedPhrase {
 
 export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function readGlossaryFile(file: string): { terms: GlossaryTerm[]; phrases: FixedPhrase[] } {
+export function readGlossaryFile(file: string): { terms: GlossaryTerm[]; phrases: FixedPhrase[] } {
 	if (!fs.existsSync(file)) return { terms: [], phrases: [] };
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const data: any = parse(fs.readFileSync(file, 'utf8')) ?? {};
@@ -77,4 +78,39 @@ export function termRegex(en: string, aliases?: string[]): RegExp {
 	const all = [en, ...(aliases ?? [])].sort((a, b) => b.length - a.length);
 	const group = all.map((f) => `${escapeRe(f)}(?:s|es)?`).join('|');
 	return new RegExp(`(?<![A-Za-z-])(?:${group})(?![A-Za-z-])`, 'gi');
+}
+
+/** Course glossary files: glossary.yml (machine) is the source of truth, glossary.md is generated for reading. */
+export function courseGlossaryPaths(slug: string) {
+	const root = courseDirs(slug).root;
+	return {
+		draft: path.join(root, 'glossary.draft.yml'),
+		yml: path.join(root, 'glossary.yml'),
+		md: path.join(root, 'glossary.md'),
+		lock: path.join(root, 'glossary.lock.json'),
+		globalYml: path.join(CONFIG_DIR, 'glossary.yml'),
+	};
+}
+
+const fileHash = (file: string): string => (fs.existsSync(file) ? sha256(fs.readFileSync(file, 'utf8')) : '');
+
+export function computeGlossaryHashes(slug: string): { course: string; global: string } {
+	const p = courseGlossaryPaths(slug);
+	return { course: fileHash(p.yml), global: fileHash(p.globalYml) };
+}
+
+/** Is the course glossary frozen (built with `npm run glossary:finalize`) and unchanged since? */
+export function checkGlossaryFrozen(slug: string): { ok: boolean; message: string } {
+	const p = courseGlossaryPaths(slug);
+	if (!fs.existsSync(p.lock)) {
+		return {
+			ok: false,
+			message: `no frozen course glossary yet - build it first: npm run glossary:prompt -- --course ${slug}  (then glossary:finalize)`,
+		};
+	}
+	const lock = JSON.parse(fs.readFileSync(p.lock, 'utf8')) as { course?: string; global?: string };
+	const now = computeGlossaryHashes(slug);
+	if (lock.course !== now.course) return { ok: false, message: 'glossary.yml changed after it was frozen - re-run: npm run glossary:finalize' };
+	if (lock.global !== now.global) return { ok: false, message: 'config/glossary.yml changed after the course glossary was frozen - review, then re-run glossary:finalize' };
+	return { ok: true, message: 'course glossary is frozen' };
 }

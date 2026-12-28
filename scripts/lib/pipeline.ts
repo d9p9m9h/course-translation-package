@@ -14,7 +14,7 @@ export async function convertAndStore(
   opts: { images: boolean; log: (msg: string) => void },
 ): Promise<void> {
   const dirs = courseDirs(cfg.slug);
-  const conv = htmlToMarkdown(html, entry.url, cfg.selectors);
+  const conv = htmlToMarkdown(html, entry.url, cfg.selectors, cfg.cleanup);
   let md = conv.markdown;
   if (opts.images && conv.images.length) md = await downloadImages(conv.images, md, dirs.assets, opts.log);
 

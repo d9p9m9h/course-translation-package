@@ -19,4 +19,5 @@ This workspace translates official engineering courses (e.g. Next.js SEO, web.de
    - **NO real-life analogies** (`လက်တွေ့ဘဝ`, `နေ့စဉ်ဘဝ`, `real-life`, `real-world`, etc.).
 5. **Structure Preservation**: Keep heading counts/levels, code blocks, inline code, links, images, and table dimensions matching `01-source/<id>.md`.
 6. **Myanmar Unicode only**: Never output Zawgyi.
-7. Always read `config/glossary.yml`, `courses/<slug>/glossary.yml`, and `courses/<slug>/reports/<id>.validation.json` (if present) before reviewing or fixing a chapter.
+7. **Glossary is frozen.** The course glossary is built once, for the whole course, BEFORE translation (`npm run glossary:prompt` -> AI Studio -> `npm run glossary:finalize`). Never propose, collect, add or invent glossary terms while translating or reviewing; only check that existing terms are used correctly. A term that is not in the glossary stays as the source writes it (technical identifiers in English).
+8. Always read `config/glossary.yml`, `courses/<slug>/glossary.yml`, and `courses/<slug>/reports/<id>.validation.json` (if present) before reviewing or fixing a chapter.

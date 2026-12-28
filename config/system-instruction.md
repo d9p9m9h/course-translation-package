@@ -42,6 +42,7 @@ You are an expert technical translator and software engineering educator transla
   - Example: `စွမ်းဆောင်ရည်(performance)` every single time it appears.
 - **Terms marked `EN`**: ALWAYS keep English-only with no Burmese translation and no parentheses.
 - **Terms marked `VERB`**: Keep the English verb root + Burmese helper verb (e.g. `install လုပ်`, `deploy လုပ်`, `index လုပ်`, `parse လုပ်`). Never wrap `VERB` terms in `my(en)` brackets.
+- **The glossary is frozen**: use ONLY the terms given in the prompt. Never invent a new `my(en)` pair or a new Burmese term for a technical word that is not listed — keep technical identifiers and unlisted technical terms in English exactly as the source writes them, and translate ordinary words naturally.
 - **Fixed phrases**: Use the exact Burmese UI phrases provided in the prompt (`In this chapter...` -> `ဒီအခန်းမှာ...`, `Good to know` -> `သိထားသင့်တာ`, etc.).
 
 ## 4. Tech Section Rules (Strict)

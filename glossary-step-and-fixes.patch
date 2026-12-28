@@ -1,0 +1,1559 @@
+diff --git a/Google AI Studio/course-translation-package/.github/copilot-instructions.md b/Google AI Studio/course-translation-package/.github/copilot-instructions.md
+index 1571242..d2673f5 100644
+--- a/Google AI Studio/course-translation-package/.github/copilot-instructions.md	
++++ b/Google AI Studio/course-translation-package/.github/copilot-instructions.md	
+@@ -19,4 +19,5 @@ This workspace translates official engineering courses (e.g. Next.js SEO, web.de
+    - **NO real-life analogies** (`လက်တွေ့ဘဝ`, `နေ့စဉ်ဘဝ`, `real-life`, `real-world`, etc.).
+ 5. **Structure Preservation**: Keep heading counts/levels, code blocks, inline code, links, images, and table dimensions matching `01-source/<id>.md`.
+ 6. **Myanmar Unicode only**: Never output Zawgyi.
+-7. Always read `config/glossary.yml`, `courses/<slug>/glossary.yml`, and `courses/<slug>/reports/<id>.validation.json` (if present) before reviewing or fixing a chapter.
++7. **Glossary is frozen.** The course glossary is built once, for the whole course, BEFORE translation (`npm run glossary:prompt` -> AI Studio -> `npm run glossary:finalize`). Never propose, collect, add or invent glossary terms while translating or reviewing; only check that existing terms are used correctly. A term that is not in the glossary stays as the source writes it (technical identifiers in English).
++8. Always read `config/glossary.yml`, `courses/<slug>/glossary.yml`, and `courses/<slug>/reports/<id>.validation.json` (if present) before reviewing or fixing a chapter.
+diff --git a/Google AI Studio/course-translation-package/.github/prompts/review-chapter.prompt.md b/Google AI Studio/course-translation-package/.github/prompts/review-chapter.prompt.md
+index 4c03b2e..3df431c 100644
+--- a/Google AI Studio/course-translation-package/.github/prompts/review-chapter.prompt.md	
++++ b/Google AI Studio/course-translation-package/.github/prompts/review-chapter.prompt.md	
+@@ -8,6 +8,7 @@ Review `<course-slug>` chapter `<chapter-id>` (ask for `<slug>` and `<id>` if no
+ 
+ - **DO NOT** edit `01-source/<id>.md` or `02-translated/<id>.md`.
+ - Write the full review ONLY to `courses/<slug>/reports/<id>.review.md`.
++- The course glossary is **frozen** (built once for the whole course before translation). Audit the use of existing terms only; do **NOT** propose, collect or add new glossary terms.
+ 
+ **Steps**:
+ 
+@@ -30,5 +31,4 @@ Review `<course-slug>` chapter `<chapter-id>` (ask for `<slug>` and `<id>` if no
+      - Check whether it adds a **genuinely different technical angle** from the chapter (flag if repetitive/redundant and suggest a sharper technical angle).
+      - Flag ANY real-life analogy (`လက်တွေ့ဘဝ`, `နေ့စဉ်ဘဝ`, everyday metaphors) for removal.
+    - **5. Formatting, Anchors & Mermaid**: Check `#anchor` links, table alignment, inline code spacing, and any `[DIAGRAM: ...]` placeholders.
+-   - **6. Candidate New Terms**: Table of unfamiliar terms to add to `config/new-terms.md`.
+-   - **7. Numbered Fix Checklist**: Exact actionable items for `/apply-fixes`.
++   - **6. Numbered Fix Checklist**: Exact actionable items for `/apply-fixes`.
+diff --git a/Google AI Studio/course-translation-package/README.md b/Google AI Studio/course-translation-package/README.md
+index beb706b..1d9971e 100644
+--- a/Google AI Studio/course-translation-package/README.md	
++++ b/Google AI Studio/course-translation-package/README.md	
+@@ -1,6 +1,6 @@
+-# Course Translation Pipeline - Part 2 (Scraper + Validator)
++# Course Translation Pipeline
+ 
+-Node 20+ / TypeScript. Script တွေက ယုံကြည်စိတ်ချရတဲ့ အလုပ်တွေ (scrape, convert, validate, status tracking) ကို လုပ်ပါတယ်။ AI က ဘာသာပြန်တာကိုပဲ လုပ်ပါမယ် (Part 3)။
++Node 20+ / TypeScript. Script တွေက ယုံကြည်စိတ်ချရတဲ့ အလုပ်တွေ (scrape, clean, glossary စစ်ဆေးခြင်း, prompt ထုတ်ခြင်း, validate, status tracking) ကို လုပ်ပါတယ်။ AI က ဘာသာပြန်တာနဲ့ glossary မူကြမ်းရေးတာကိုပဲ လုပ်ပါမယ်။ အသေးစိတ် workflow က `copy-ready-workflow-guide.md` မှာ ရှိပါတယ်။
+ 
+ ## Setup
+ 
+@@ -12,53 +12,76 @@ npm run setup:browser          # Playwright Chromium (တစ်ခါပဲ)
+ ## Offline demo (browser မလိုပါ)
+ 
+ ```bash
+-npm run convert  -- --course _demo   # 00-raw/*.html -> 01-source/*.md
+-npm run validate -- --course _demo   # 01-good = ok, 02-bad = error ၉ ခု
++npm run validate -- --course _demo   # 01-good = ok (warning 1), 02-bad = error ၉ ခု (warning 3)
+ npm run status   -- --course _demo
+ ```
+ 
+-## Course အသစ်စတာ
++## Pipeline အစီအစဉ်
+ 
+-1. `courses/_template` ကို `courses/<slug>` အဖြစ် copy ကူးပါ။
+-2. `course.yml` မှာ `chapters` (ဒါမှမဟုတ် `discover`), `selectors.content`, `selectors.remove` ကို ပြင်ပါ။
+-3. Chapter တစ်ခုကို အရင်စမ်းပါ:
+-
+-```bash
+-npm run scrape -- --course <slug> --chapter 01-intro --headed
+-```
+-
+-`01-source/01-intro.md` ကို ဖွင့်ကြည့်ပြီး code block, tab, folded content တွေ ပြည့်စုံမပြည့်စုံ စစ်ပါ။ မှားရင် `course.yml` ပြင်ပြီး browser မလိုဘဲ `npm run convert` နဲ့ ပြန်ထုတ်လို့ရပါတယ်။
+-4. အဆင်ပြေမှ chapter အားလုံး run ပါ: `npm run scrape -- --course <slug> --images`
++1. **Scrape + clean**: `scrape` → `01-source/*.md`။ `course.yml` ရဲ့ `cleanup:` rule တွေက title ရောနေတဲ့ UI စာ၊ TOC၊ Prev/Next၊ quiz အဖြေတွေကို ဖယ်ပေးပါတယ်။ ရှိပြီးသား ဖိုင်တွေကို `clean:source` နဲ့ ပြန်သန့်စင်လို့ရပါတယ်။
++2. **Course Glossary (ဘာသာမပြန်ခင်, တစ်ကြိမ်)**: `glossary:prompt` → Google AI Studio (Course တစ်ခုလုံး) → `glossary.draft.yml` → ကိုယ်တိုင်စစ် → `glossary:finalize` (freeze)။
++3. **Chapter တစ်ခုချင်း**: `prompt` → AI Studio → `finalize` → `validate` → review → approve။ ဘာသာပြန်တဲ့အဆင့်မှာ glossary term အသစ် မရှာတော့ပါ။
+ 
+ ## Commands
+ 
+ | Command | လုပ်ဆောင်ချက် |
+ | --- | --- |
+ | `scrape -- --course X` | browser နဲ့ ဖွင့်၊ hidden content expand၊ `00-raw` သိမ်း၊ `01-source` ထုတ် |
+-| `scrape ... --discover` | chapter link စာရင်း ရှာပြီး print ထုတ် (course.yml ထဲ ကူးထည့်) |
++| `scrape ... --discover` | chapter link စာရင်း ရှာပြီး print ထုတ် (hash နဲ့ `?query` ကို ဖယ်ပေး၊ `discover.keepQuery: true` နဲ့ ထားနိုင်) |
+ | `scrape ... --chapter ID --force` | chapter တစ်ခုချင်း ပြန်လုပ် |
+ | `scrape ... --storage-state .auth/state.json` | login ဝင်ပြီးသား session သုံး |
+ | `scrape ... --images` | ပုံတွေကို `assets/` ထဲ download လုပ်ပြီး link ပြင် |
+-| `convert -- --course X` | raw HTML ကနေ offline ပြန်ထုတ် |
++| `convert -- --course X` | raw HTML ကနေ offline ပြန်ထုတ် (`cleanup:` ပါ သုံး) |
++| `clean:source -- --course X [--dry-run]` | ရှိပြီးသား `01-source` ကို `cleanup:` rule နဲ့ ပြန်သန့်စင်၊ title/`source_url`/hash/manifest ညှိ |
++| `glossary:prompt -- --course X [--max-chars N] [--keep-code]` | Course တစ်ခုလုံးအတွက် glossary-builder prompt ထုတ် (`reports/glossary-prompt.md`) |
++| `glossary:finalize -- --course X [--input F] [--prune-unused] [--allow-review] [--dry-run]` | `glossary.draft.yml` ကို စစ်၊ ပြင်၊ freeze → `glossary.yml` + `glossary.md` + `glossary.lock.json` |
++| `prompt -- --course X --chapter ID` | AI Studio ဘာသာပြန် prompt ထုတ် (`--mode full\|translate\|teach`, `--placeholders`, `--max-chars N`) |
++| `finalize -- --course X --chapter ID` | part ပေါင်း၊ placeholder ပြန်ထည့်၊ frontmatter stamp (`--stage translated\|reviewed\|approved`, `--export DIR`) |
+ | `validate -- --course X [--strict]` | `01-source` နဲ့ `02-translated` ကို နှိုင်းယှဉ်စစ် |
+ | `status -- --course X` | chapter အခြေအနေ စာရင်း |
+ 
++## Course Glossary အဆင့် (glossary:prompt / glossary:finalize)
++
++- `glossary:prompt` က chapter အားလုံး + ရှိပြီးသား glossary (`config/glossary.yml` + course) ကို prompt တစ်ခုထဲ ထည့်ပေးပါတယ်။ System Instruction က `config/glossary-builder-instruction.md`။
++- AI Studio ရဲ့ YAML အဖြေကို `courses/<slug>/glossary.draft.yml` မှာ သိမ်းပါ။ မသေချာတဲ့ term တွေမှာ AI က `note: "REVIEW: ..."` ထည့်ပေးမယ်၊ ဆုံးဖြတ်ပြီး ဖျက်မှ freeze လုပ်လို့ရပါမယ်။
++- `glossary:finalize` က စစ်တာတွေ: handling/`my` ပြည့်စုံမှု၊ `my` ထဲက ကွင်းစကွင်းပိတ်/Myanmar digit/Zawgyi၊ `en` ထပ်နေမှု၊ `my` တူနေတဲ့ term နှစ်ခု (error)၊ `my` က တခြား `my` ရဲ့ substring ဖြစ်နေမှု (warning)၊ `config/glossary.yml` နဲ့ ထပ်နေတာ (ဖယ်ပေး)၊ chapter ထဲမှာ မတွေ့တဲ့ term (warning / `--prune-unused`)။ Error ရှိရင် ဘာမှ မရေးပါ။
++- `glossary.draft.yml` ထဲမှာ မပါပေမဲ့ လက်ရှိ `glossary.yml` မှာ ရှိတဲ့ course term/phrase တွေကို ဆက်ထိန်းထားပေးပါတယ် (draft က အတူတူ `en` ကို override လုပ်နိုင်)။ Term တစ်ခု ဖျက်ချင်ရင် `glossary.yml` ကို ပြင်ပြီး `--input courses/<slug>/glossary.yml` နဲ့ run ပါ။
++- Freeze ပြီးရင် `glossary.yml` ပြောင်းလို့ `glossary.lock.json` နဲ့ မကိုက်တော့ရင် `npm run prompt` က သတိပေးပါမယ်။
++- `glossary.md` က ဖတ်ရန် generated ဖိုင်ပါ (လက်နဲ့ မပြင်ပါနဲ့)။ စနစ်သုံးမှာ `glossary.yml` ပါ။
++
++## `course.yml` ရဲ့ `cleanup:` block
++
++```yaml
++cleanup:
++  titleStrip:   ['\s*Stay organized with collections.*$']  # title / H1 ကနေ ဖယ်
++  dropBlocks:   []   # multi-line regex (flags gm), match တိုင်း ဖျက်
++  dropSections: ['^#{2,4}\s+Check your understanding\s*$'] # heading + အောက်က content ဖျက်
++  dropLines:    ['Was this helpful\?']                      # line တစ်ကြောင်းလုံး တူရင် ဖျက်
++```
++
++Code block ထဲကို `dropSections`/`dropLines` မထိပါ။ Regex တွေကို config load ချိန်မှာ စစ်ပါတယ်။
++
+ ## Validator စစ်တာတွေ
+ 
+ - **Error**: outer ```markdown fence၊ AI preamble၊ stale source_hash၊ truncation၊ heading အရေအတွက်/level၊ code block (count, language, content)၊ link/image URL၊ table shape၊ Mermaid diagram type၊ Zawgyi၊ Burmese မပါခြင်း
+ - **Warning**: inline code ကွာခြင်း၊ in-page `#anchor` (heading ပြန်ထားရင် ပျက်နိုင်)၊ list/blockquote/HTML count၊ Burmese ratio နည်းခြင်း၊ extra content
+ - Code comment တွေကို ဘာသာပြန်ခွင့်ပေးချင်ရင် `validation.codeBlocks: lenient`
+-- Report တစ်ခုချင်းကို `courses/<slug>/reports/<id>.validation.json` မှာ သိမ်း (Part 3 မှာ Ember review ဒီ report ကို သုံးမယ်)
++- Report တစ်ခုချင်းကို `courses/<slug>/reports/<id>.validation.json` မှာ သိမ်း
++
++## Stale translation စစ်ပုံ
++
++`npm run prompt` က prompt ဖန်တီးချိန် source hash ကို `reports/<id>.prompt-meta.json` မှာ မှတ်ပါတယ်။ `finalize` က ဒီ hash ကို translation ရဲ့ `source_hash` အဖြစ် stamp လုပ်ပါတယ်။ Prompt ပြီးနောက် source ပြောင်းသွားရင် hash မကိုက်တော့လို့ `validate` က `STALE_TRANSLATION` ပြပါမယ်။ `reviewed`/`approved` stage မှာ ဘာသာပြန်ခဲ့တုန်းက hash ကိုပဲ ဆက်သယ်ပါတယ်။
+ 
+ ## Status flow
+ 
+ `pending -> scraped -> converted -> translated -> validated | failed -> reviewed -> approved`
+ 
+-`scrape/convert` က `converted` အထိ၊ `validate` က `validated/failed` ကို ပြောင်းပေးပါတယ်။ `translated`, `reviewed`, `approved` ကို Part 3 နဲ့ လက်နဲ့ သတ်မှတ်ပါ။ Source page ပြောင်းသွားရင် `sourceChanged: true` ပေါ်ပါမယ်။
++Source page (သို့) cleanup ကြောင့် body ပြောင်းသွားရင် `sourceChanged: true` ပေါ်ပါမယ်။
+ 
+ ## ကန့်သတ်ချက်များ
+ 
+-- Playwright scraper ကို sandbox မှာ browser မရလို့ live မစမ်းရသေးပါ။ Convert/validate ကိုပဲ စမ်းထားပါတယ်။ Chapter တစ်ခုနဲ့ အရင်စမ်းပါ။
++- `00-raw/` ကို git ထဲ မထည့်ထားလို့ `convert` က ကိုယ့်စက်မှာ scrape ထားတဲ့ chapter တွေအတွက်ပဲ အလုပ်လုပ်ပါတယ်။ `_demo` မှာ raw HTML မပါလို့ `convert` မလိုပါ။
++- `cleanup:` regex တွေက site markup ပြောင်းရင် ပြန်ညှိရပါမယ်။ ပထမဆုံး `--dry-run` နဲ့ စစ်ပါ။
+ - Tab panel ကို framework က inactive ဆိုရင် DOM ကထုတ်ထားတဲ့ ပုံစံ (unmount) မျိုးဆို ပါမလာနိုင်ပါ။
+ - Page ပေါ်မှာ render ပြီးသား Mermaid (SVG) ရဲ့ source ကို ပြန်မယူနိုင်ပါ။ Warning ပေးပါမယ်။
+ - Mermaid syntax အပြည့်အစုံစစ်ခြင်း (`mmdc`) မပါသေးပါ။ Diagram type နဲ့ အရေအတွက်ပဲ စစ်ပါတယ်။
+diff --git a/Google AI Studio/course-translation-package/config/glossary-builder-instruction.md b/Google AI Studio/course-translation-package/config/glossary-builder-instruction.md
+new file mode 100644
+index 0000000..e118c4e
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/config/glossary-builder-instruction.md	
+@@ -0,0 +1,72 @@
++# System Instruction — Course Glossary Builder (English → Burmese)
++
++You are the terminology lead for an English → Burmese (Myanmar Unicode) technical course translation project.
++You receive ONE course (every chapter, in order) plus the glossary that already exists. Your only job is to produce the
++**complete, final glossary draft for this course** as YAML, BEFORE any chapter is translated. Nobody will add or change
++terms during translation, so be thorough and consistent now.
++
++## Input
++- `## Existing glossary`: decisions that already exist (global + course). Format: `English | HANDLING | Burmese`.
++- `=== CHAPTER <id> | <title> ===` blocks: the full course text. Fenced code blocks are replaced by `[code block omitted]`
++  and images by `[image: alt]`; inline code is kept.
++- For later parts you may also receive `## Previous draft`. Then output the COMPLETE merged glossary
++  (previous draft + your additions/fixes), never only the new part.
++
++## Handling types (same meaning as in the translation system instruction)
++- `MY`   — a concept noun/noun phrase translated into Burmese and written **on every occurrence** as `my(en)`.
++- `EN`   — keep English only (product/brand/API/spec names, acronyms, well-established English tech words).
++- `VERB` — an English verb kept as the root plus a Burmese helper, e.g. `validate လုပ်`.
++
++## What to include
++1. Domain terms that are defined, explained or used as key concepts, and recurring terms (about 2+ uses) that a translator
++   could render in more than one way.
++2. Terms whose treatment must be consistent across chapters (acronyms and their expansions, near-synonyms, UI labels).
++3. Only terms that appear in normal prose. Skip anything that appears only in code or inline code (tag names, attributes,
++   property names, function names, file names) — they stay as written and need no glossary entry.
++4. Do NOT repeat a term from `## Existing glossary` unless you disagree with it. If you override it, keep the same `en`
++   and add `note: "override: <reason>"`.
++5. Do NOT include ordinary English words (e.g. "important", "example", "use", "page") or generic words with no technical meaning.
++
++## Choosing MY vs EN vs VERB
++- Use `MY` only for stable concept nouns / noun phrases that read well as `my(en)` repeated at EVERY occurrence.
++  Never use `MY` for verbs, adverbs, adjectives, conjunction-like phrases, or generic words used all over the text.
++- The `my` value must be a clean Burmese noun phrase: Myanmar Unicode only, ASCII digits, no brackets, no trailing
++  particles (နဲ့, ကို, မှာ, ရဲ့, တယ်, ပါတယ်, မယ်), no punctuation. Do not put the English term inside `my`.
++- Prefer the established Burmese tech term used by the existing glossary; match its register (conversational tech Burmese).
++  Reuse existing Burmese words for the same concept instead of inventing a second one.
++- Use `EN` for brands, APIs, specifications, protocols, acronyms people say in English, and terms with no natural Burmese.
++- Use `VERB` for English verbs commonly written as `<verb> လုပ်`; set `my` to that pattern.
++- Consistency rules (the tooling will reject violations): one Burmese term per concept; two different `en` entries must
++  NOT share the same `my`; a `my` value must NOT be a substring of another `my` value; every `en` appears once only.
++
++## Fields
++- `en` (required): the term as written in the course, singular, normal case. Simple plurals (-s/-es) are matched automatically.
++- `handling` (required): `MY` | `EN` | `VERB`.
++- `my` (required for MY and VERB).
++- `aliases` (optional): other spellings found in the text that are NOT simple plurals (acronym, abbreviation, hyphenation).
++- `note` (optional, short): the first chapter id where it appears (`first: 13-forms`) and, if useful, a few words of context.
++  If you are genuinely unsure about the Burmese rendering or handling, start the note with `REVIEW:` and say why —
++  a human will decide before the glossary is frozen. Use REVIEW sparingly (only real doubts).
++
++## fixed_phrases
++Recurring boilerplate/UI strings that appear verbatim several times in the course (callout titles, button labels,
++quiz prompts). Give the exact English string and its Burmese rendering. Leave the list empty if there are none.
++
++## Output format (STRICT)
++Output ONLY valid YAML — no preamble, no explanation, no markdown fence. Top-level keys exactly `terms:` and
++`fixed_phrases:`. Sort `terms` by handling (MY, then VERB, then EN) and alphabetically by `en` inside each group. Example:
++
++terms:
++  - en: latency
++    handling: MY
++    my: နှောင့်နှေးကြန့်ကြာမှု
++    note: "first: 02-overview"
++  - en: validate
++    handling: VERB
++    my: validate လုပ်
++  - en: WAI-ARIA
++    handling: EN
++    aliases: [ARIA]
++fixed_phrases:
++  - en: "It's time to take a quiz!"
++    my: "Quiz လေး ဖြေကြည့်ရအောင်!"
+diff --git a/Google AI Studio/course-translation-package/config/new-terms.md b/Google AI Studio/course-translation-package/config/new-terms.md
+deleted file mode 100644
+index f1750f5..0000000
+--- a/Google AI Studio/course-translation-package/config/new-terms.md	
++++ /dev/null
+@@ -1,8 +0,0 @@
+-# Candidate New Glossary Terms
+-
+-Collect technical terms discovered during `/review-chapter` that are not yet in `config/glossary.yml` or `courses/<slug>/glossary.yml`.
+-Review and decide (`MY` vs `EN`) before promoting them to `glossary.yml`.
+-
+-| Course | Chapter | English Term | Suggested Handling (`MY`/`EN`) | Suggested Burmese (`my`) | Notes |
+-| --- | --- | --- | --- | --- | --- |
+-| | | | | | |
+diff --git a/Google AI Studio/course-translation-package/config/system-instruction.md b/Google AI Studio/course-translation-package/config/system-instruction.md
+index 3c7c291..e561b0c 100644
+--- a/Google AI Studio/course-translation-package/config/system-instruction.md	
++++ b/Google AI Studio/course-translation-package/config/system-instruction.md	
+@@ -42,6 +42,7 @@ You are an expert technical translator and software engineering educator transla
+   - Example: `စွမ်းဆောင်ရည်(performance)` every single time it appears.
+ - **Terms marked `EN`**: ALWAYS keep English-only with no Burmese translation and no parentheses.
+ - **Terms marked `VERB`**: Keep the English verb root + Burmese helper verb (e.g. `install လုပ်`, `deploy လုပ်`, `index လုပ်`, `parse လုပ်`). Never wrap `VERB` terms in `my(en)` brackets.
++- **The glossary is frozen**: use ONLY the terms given in the prompt. Never invent a new `my(en)` pair or a new Burmese term for a technical word that is not listed — keep technical identifiers and unlisted technical terms in English exactly as the source writes them, and translate ordinary words naturally.
+ - **Fixed phrases**: Use the exact Burmese UI phrases provided in the prompt (`In this chapter...` -> `ဒီအခန်းမှာ...`, `Good to know` -> `သိထားသင့်တာ`, etc.).
+ 
+ ## 4. Tech Section Rules (Strict)
+diff --git a/Google AI Studio/course-translation-package/copy-ready-workflow-guide.md b/Google AI Studio/course-translation-package/copy-ready-workflow-guide.md
+index 4f92dcf..f0a115d 100644
+--- a/Google AI Studio/course-translation-package/copy-ready-workflow-guide.md	
++++ b/Google AI Studio/course-translation-package/copy-ready-workflow-guide.md	
+@@ -27,7 +27,7 @@ npm run validate -- --course _demo
+ npm run status -- --course _demo
+ ```
+ 
+-*Expected Demo Result*: `01-good` = `ok (0 error(s), 1 warning(s))`, `02-bad` = `x (9 error(s), 1 warning(s))`
++*Expected Demo Result*: `ok 01-good [translated] (0 error(s), 1 warning(s))`, `x 02-bad [translated] (9 error(s), 3 warning(s))` (`_demo` မှာ raw HTML မပါလို့ `convert` မလိုပါ၊ `validate` နဲ့ `status` ပဲ run ပါ)
+ 
+ ---
+ 
+@@ -35,7 +35,7 @@ npm run status -- --course _demo
+ 
+ ### Step A1: Course Folder ပြင်ဆင်ခြင်း
+ 
+-- **Ready-made starter များ**: `courses/webdev-learn-html/` နဲ့ `courses/webdev-learn-html/` ကို အသင့်သုံးနိုင်ပါတယ်။
++- **Ready-made starter များ**: `courses/webdev-learn-html/` နဲ့ `courses/nextjs-seo/` ကို အသင့်သုံးနိုင်ပါတယ်။
+ 
+ - **Course အသစ် (ဥပမာ `webdev-learn-css`)**: `courses/_template` (သို့ `courses/webdev-learn-html`) ကို `courses/<slug>` အဖြစ် copy ကူးပြီး `course.yml` ကို ပြင်ပါ။
+ 
+@@ -90,11 +90,40 @@ npm run scrape -- --course webdev-learn-html --images
+   npm run convert -- --course webdev-learn-html --images
+   ```
+ 
+-### Step A5: Glossary ပြင်ဆင်ခြင်း (Optional)
++- **Scrape ပြီးသား `01-source` ကို သန့်စင်ခြင်း** *(browser/raw HTML မလိုပါ)*: `course.yml` ထဲက `cleanup:` block (title ရောနေတဲ့ "Stay organized with collections" စာ၊ "On this page" TOC၊ Previous/Next link၊ quiz အဖြေ၊ "Was this helpful?") ကို ရှိပြီးသား ဖိုင်တွေပေါ် တိုက်ရိုက်သုံးပါ။ `source_url` ကိုလည်း `course.yml` ရဲ့ query မပါတဲ့ URL နဲ့ ညှိပေးပါတယ်။
+ 
+-- Global terms (`config/glossary.yml`) အပြင် ဒီ course သီးသန့် terms တွေကို `courses/<slug>/glossary.yml` မှာ ဖြည့်ပါ။
++  ```bash
++  npm run clean:source -- --course webdev-learn-html --dry-run   # ဘာပြောင်းမလဲ အရင်ကြည့်
++  npm run clean:source -- --course webdev-learn-html
++  ```
++
++  Scrape/convert အသစ်တွေမှာ `cleanup:` ကို အလိုအလျောက် သုံးပါတယ်။ Chapter ဘာသာပြန်ပြီးသားဆို body ပြောင်းရင် `sourceChanged: true` ပေါ်ပါမယ်။
++
++### Step A5: Course Glossary တည်ဆောက်ခြင်း (ဘာသာမပြန်ခင် — မဖြစ်မနေ)
+ 
+-- မှတ်စု/ဇယားဟောင်း ရှိရင် Copilot Chat မှာ `/convert-glossary` ခေါ်ပြီး YAML ပြောင်းနိုင်ပါတယ်။
++Glossary ကို ဘာသာပြန်နေရင်းနဲ့ ဆက်ရှာမှာ မဟုတ်တော့ပါ (`config/new-terms.md` ကို ဖျက်ပြီး၊ review ထဲက "Candidate New Terms" ကိုလည်း ဖယ်ပြီးပါပြီ)။ Chapter အားလုံး scrape/clean ပြီးရင် Course တစ်ခုလုံးကို AI Studio ကို တစ်ခါတည်း ပေးပြီး glossary ကို ဒီအဆင့်မှာ အပြီးသတ်ပါ။
++
++1. **Prompt ထုတ်ပါ**:
++
++   ```bash
++   npm run glossary:prompt -- --course webdev-learn-html
++   ```
++
++   → `reports/glossary-prompt.md` (chapter အားလုံး + ရှိပြီးသား glossary စာရင်း)။ Code block တွေကို `[code block omitted]` လုပ်ပေးလို့ token သက်သာပါတယ်၊ ထားချင်ရင် `--keep-code`။ Course အရမ်းကြီးရင် `--max-chars 450000` နဲ့ part ခွဲပါ (part N ကို မေးတဲ့အခါ part N-1 ရဲ့ YAML အဖြေကို prompt ထဲက "Previous draft" မှာ paste ပါ)။
++2. **AI Studio**: System Instructions မှာ `config/glossary-builder-instruction.md` ကို paste၊ Search/URL tools ပိတ်၊ Thinking effort မြင့်မြင့်ထားပြီး `--- USER PROMPT ---` အောက်က စာအားလုံးကို Chat ထဲ paste ပါ။
++3. **အဖြေ YAML ကို သိမ်းပါ**: `courses/<slug>/glossary.draft.yml` (```yaml fence ပါလာလည်း ရပါတယ်)။
++4. **Human Gate — ကိုယ်တိုင်ကြည့်ပါ**: `note: "REVIEW: ..."` ပါတဲ့ term တွေကို ဆုံးဖြတ်ပြီး note ကို ဖျက်ပါ။ Burmese ဝေါဟာရတွေ ကိုယ်တိုင်ပြင်လို့ရပါတယ်။
++5. **Freeze လုပ်ပါ**:
++
++   ```bash
++   npm run glossary:finalize -- --course webdev-learn-html --dry-run   # စစ်ကြည့်ရုံ
++   npm run glossary:finalize -- --course webdev-learn-html --prune-unused
++   ```
++
++   Script က စစ်တာတွေ: handling/`my` ပြည့်စုံမှု၊ `my` ထဲက ကွင်းစကွင်းပိတ်/Myanmar digit/Zawgyi၊ `en` ထပ်နေမှု၊ `my` တူနေတဲ့ term နှစ်ခု၊ `config/glossary.yml` နဲ့ တူနေတာ (ဖယ်ပေး)၊ chapter ထဲမှာ တကယ်ပါမပါ၊ ဖြေမပြီးသေးတဲ့ `REVIEW:` note။ Draft ထဲမှာ မပါပေမဲ့ လက်ရှိ `glossary.yml` မှာ ရှိတဲ့ course-only term တွေကို ဆက်ထိန်းထားပေးပါတယ် (ဖျက်ချင်ရင် အောက်က အဆင့် ၆)။ Error ရှိရင် ဘာမှ မရေးပါ။ အောင်ရင် `glossary.yml` (စနစ်သုံး)၊ `glossary.md` (ဖတ်ရန် final version)၊ `glossary.lock.json` ထွက်ပါမယ်။
++6. **Freeze ပြီးနောက် ပြောင်းချင်ရင်**: `glossary.yml` ကို ပြင်ပြီး `npm run glossary:finalize -- --course <slug> --input courses/<slug>/glossary.yml` ပြန် run ပါ။ ဒီလို မလုပ်ဘဲ `glossary.yml` ကို ပြင်ရင် `npm run prompt` က `! glossary: ... changed after it was frozen` ဆိုပြီး သတိပေးပါမယ်။
++
++`glossary.yml` ကို AI Studio ကို သီးသန့် upload လုပ်စရာ မလိုပါ — `npm run prompt` က chapter တစ်ခုချင်းမှာ ပါတဲ့ term တွေကိုပဲ ရွေးထည့်ပေးပါတယ်။
+ 
+ ---
+ 
+@@ -167,7 +196,7 @@ VS Code Copilot Chat (Model: `meta/muse-ember-1.1:free`) မှာ အောက
+    /review-chapter course: webdev-learn-html chapter: 01-welcome
+    ```
+ 
+-   → `reports/01-welcome.review.md` ထွက်လာမယ် (Glossary `my(en)` စစ်ချက်၊ Tech Section ရှုထောင့်ကွဲ/real-life analogy ပါမပါ စစ်ချက်၊ New Terms candidate တွေ ပါမယ်)။
++   → `reports/01-welcome.review.md` ထွက်လာမယ် (Glossary `my(en)` စစ်ချက်၊ Tech Section ရှုထောင့်ကွဲ/real-life analogy ပါမပါ စစ်ချက်ပါမယ်။ Glossary ကို frozen ဖြစ်လို့ term အသစ် အကြံပြုချက် မပါပါ)။
+ 
+ 2. *(Optional — `--mode translate` နဲ့ ဘာသာပြန်သီးသန့် လုပ်ခဲ့ရင်)* **Tech Section ထည့်ခြင်း**:
+ 
+@@ -205,7 +234,7 @@ npm run validate -- --course webdev-learn-html --chapter 01-welcome --stage revi
+ 
+ - [ ] `#anchor` link တွေ (warning ပြထားရင်) ဘာသာပြန် heading နဲ့ ကိုက်ရဲ့လား
+ - [ ] Tech Section က မူရင်းစာပိုဒ်ကို ထပ်ပြန်မပြောဘဲ ရှုထောင့်အသစ်နဲ့ ရှင်းထားပြီး လက်တွေ့ဘဝနှိုင်းယှဉ်ချက် မပါဘူးလား
+-- [ ] `reports/<id>.review.md` ထဲက New Terms တွေကို `config/new-terms.md` (သို့) `glossary.yml` ထဲ ထည့်သင့်တာ ထည့်ပြီးပြီလား
++- [ ] Glossary က frozen ဖြစ်နေသေးလား (`npm run prompt` မှာ `! glossary:` သတိပေးချက် မပေါ်ဘူးလား)
+ - [ ] Quiz အဖြေတွေ မူရင်းအတိုင်း ထိန်းထားရဲ့လား
+ 
+ အားလုံး စိတ်ကြိုက်ဖြစ်ရင် **Approve** (နဲ့ **Obsidian Export**) လုပ်ပါ:
+@@ -250,6 +279,9 @@ npm run status -- --course webdev-learn-html
+ | --- | --- | --- |
+ | `npm run scrape -- --course X` | Browser ဖွင့်၊ expand လုပ်၊ `00-raw` + `01-source` ထုတ် | `--discover`, `--chapter ID`, `--headed`, `--force`, `--images`, `--no-convert`, `--storage-state PATH`, `--delay MS` |
+ | `npm run convert -- --course X` | `00-raw` HTML ကနေ offline Markdown ပြန်ထုတ် | `--chapter ID`, `--images` |
++| `npm run clean:source -- --course X` | `01-source` ကို `cleanup:` rule နဲ့ ပြန်သန့်စင် (browser မလို) | `--chapter ID`, `--dry-run` |
++| `npm run glossary:prompt -- --course X` | Course တစ်ခုလုံးအတွက် glossary-builder prompt ထုတ် (`reports/glossary-prompt.md`) | `--max-chars N`, `--keep-code` |
++| `npm run glossary:finalize -- --course X` | AI Studio ရဲ့ `glossary.draft.yml` ကို စစ်၊ ပြင်၊ freeze (`glossary.yml` + `glossary.md` + lock) | `--input FILE`, `--prune-unused`, `--allow-review`, `--dry-run` |
+ | `npm run prompt -- --course X` | AI Studio prompt (`reports/<id>.prompt.md`) ထုတ် | `--chapter ID`, `--mode full\|translate\|teach`, `--placeholders`, `--max-chars N` |
+ | `npm run finalize -- --course X` | Clean, merge parts, restore placeholders, stamp frontmatter, export | `--chapter ID`, `--stage translated\|reviewed\|approved`, `--export DIR` |
+ | `npm run validate -- --course X` | Structure, code, link, image, glossary, Tech Section, Zawgyi စစ် | `--chapter ID`, `--stage translated\|reviewed`, `--strict` |
+@@ -273,6 +305,8 @@ npm run status -- --course webdev-learn-html
+ 
+ ### ဘာသာမပြန်ခင် သင့် `04-metadata.md` ကို စစ်ကြည့်ပေးချက် (အရမ်းအရေးကြီး!)
+ 
++> **Update**: အောက်ပါ ပြဿနာတွေကို `course.yml` ရဲ့ `cleanup:` block နဲ့ `npm run clean:source` က အလိုအလျောက် ဖယ်ပေးပါပြီ (Step A4 ကြည့်ပါ)။ ပြီးမှ Step A5 (glossary) ကို လုပ်ပါ။
++
+ ပထမဆုံး scrape ဖြစ်တာမို့ `04-metadata.md` ကို ဖတ်ကြည့်တဲ့အခါ **ပုံတွေ (`../assets/*.png`) နဲ့ markdown structure ကောင်းကောင်း ထွက်လာပေမဲ့** ဘာသာမပြန်ခင် ပြင်သင့်တဲ့ အချက် **၃ ခု** တွေ့ရပါတယ်:
+ 
+ 1. **Title / H1 နဲ့ အောက်ခြေမှာ Website UI စာတွေ ရောပါနေပါတယ်**:
+diff --git a/Google AI Studio/course-translation-package/courses/_template/course.yml b/Google AI Studio/course-translation-package/courses/_template/course.yml
+index c7f0342..9ffe348 100644
+--- a/Google AI Studio/course-translation-package/courses/_template/course.yml	
++++ b/Google AI Studio/course-translation-package/courses/_template/course.yml	
+@@ -15,6 +15,7 @@ chapters:
+ #   url: https://example.com/course
+ #   linkSelector: "nav a[href*='/course/']"
+ #   include: "/course/.+"           # optional regex filter
++#   keepQuery: false                # query strings (?continue=...) are stripped unless true
+ 
+ selectors:
+   content: "main" # ONE css selector for the lesson body
+@@ -26,6 +27,14 @@ selectors:
+   # expand: ['button[aria-expanded="false"]', '[role="tab"]']   # clicked inside content
+   # reveal: ['details', '[role="tabpanel"]']                    # un-hidden before saving
+ 
++# Optional deterministic clean-up of the scraped Markdown (regex strings). Run on existing files with:
++#   npm run clean:source -- --course <slug>
++# cleanup:
++#   titleStrip: ['\\s*Stay organized with collections.*$']   # removed from the title / H1
++#   dropBlocks: []      # multi-line regex (flags gm), every match deleted
++#   dropSections: []    # heading regex; the heading and its content are deleted, e.g. '^#{2,4}\\s+Quiz\\s*$'
++#   dropLines: []       # whole-line regex, e.g. 'Was this helpful\\?'
++
+ validation:
+   codeBlocks: exact # exact | lenient (lenient ignores comments inside code)
+   inlineCode: warn # warn | error | off
+diff --git a/Google AI Studio/course-translation-package/courses/webdev-learn-html/course.yml b/Google AI Studio/course-translation-package/courses/webdev-learn-html/course.yml
+index 4aa23fb..6c7baab 100644
+--- a/Google AI Studio/course-translation-package/courses/webdev-learn-html/course.yml	
++++ b/Google AI Studio/course-translation-package/courses/webdev-learn-html/course.yml	
+@@ -6,55 +6,69 @@ license: "web.dev (CC BY 4.0 / Apache 2.0 - verify page license and include sour
+ # Then paste the printed chapters list below and check the order.
+ chapters:
+   - id: 01-welcome
+-    url: https://web.dev/learn/html/welcome?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fwelcome
++    url: https://web.dev/learn/html/welcome
+   - id: 02-overview
+-    url: https://web.dev/learn/html/overview?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Foverview
++    url: https://web.dev/learn/html/overview
+   - id: 03-document-structure
+-    url: https://web.dev/learn/html/document-structure?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fdocument-structure
++    url: https://web.dev/learn/html/document-structure
+   - id: 04-metadata
+-    url: https://web.dev/learn/html/metadata?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fmetadata
++    url: https://web.dev/learn/html/metadata
+   - id: 05-semantic-html
+-    url: https://web.dev/learn/html/semantic-html?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fsemantic-html
++    url: https://web.dev/learn/html/semantic-html
+   - id: 06-headings-and-sections
+-    url: https://web.dev/learn/html/headings-and-sections?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fheadings-and-sections
++    url: https://web.dev/learn/html/headings-and-sections
+   - id: 07-attributes
+-    url: https://web.dev/learn/html/attributes?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fattributes
++    url: https://web.dev/learn/html/attributes
+   - id: 08-text-basics
+-    url: https://web.dev/learn/html/text-basics?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Ftext-basics
++    url: https://web.dev/learn/html/text-basics
+   - id: 09-links
+-    url: https://web.dev/learn/html/links?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Flinks
++    url: https://web.dev/learn/html/links
+   - id: 10-lists
+-    url: https://web.dev/learn/html/lists?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Flists
++    url: https://web.dev/learn/html/lists
+   - id: 11-navigation
+-    url: https://web.dev/learn/html/navigation?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fnavigation
++    url: https://web.dev/learn/html/navigation
+   - id: 12-tables
+-    url: https://web.dev/learn/html/tables?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Ftables
++    url: https://web.dev/learn/html/tables
+   - id: 13-forms
+-    url: https://web.dev/learn/html/forms?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fforms
++    url: https://web.dev/learn/html/forms
+   - id: 14-images
+-    url: https://web.dev/learn/html/images?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fimages
++    url: https://web.dev/learn/html/images
+   - id: 15-audio-video
+-    url: https://web.dev/learn/html/audio-video?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Faudio-video
++    url: https://web.dev/learn/html/audio-video
+   - id: 16-template
+-    url: https://web.dev/learn/html/template?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Ftemplate
++    url: https://web.dev/learn/html/template
+   - id: 17-apis
+-    url: https://web.dev/learn/html/apis?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fapis
++    url: https://web.dev/learn/html/apis
+   - id: 18-focus
+-    url: https://web.dev/learn/html/focus?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Ffocus
++    url: https://web.dev/learn/html/focus
+   - id: 19-inline-text
+-    url: https://web.dev/learn/html/inline-text?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Finline-text
++    url: https://web.dev/learn/html/inline-text
+   - id: 20-details
+-    url: https://web.dev/learn/html/details?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fdetails
++    url: https://web.dev/learn/html/details
+   - id: 21-dialog
+-    url: https://web.dev/learn/html/dialog?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fdialog
++    url: https://web.dev/learn/html/dialog
+   - id: 22-conclusion
+-    url: https://web.dev/learn/html/conclusion?continue=https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%23article-https%3A%2F%2Fweb.dev%2Flearn%2Fhtml%2Fconclusion
++    url: https://web.dev/learn/html/conclusion
+ 
+ discover:
+   url: https://web.dev/learn/html
+   linkSelector: "a[href*='/learn/html/']"
+   include: "/learn/html/[^/]+$"
+ 
++# Deterministic clean-up of the scraped Markdown (see scripts/lib/cleanup.ts).
++# Apply to existing files without a browser:  npm run clean:source -- --course webdev-learn-html
++cleanup:
++  titleStrip:
++    - '\s*Stay organized with collections.*$'
++  dropBlocks:
++    - '^-[ \t]+On this page[ \t]*\n(?:[ \t]*-[ \t]+\[[^\n]*\]\(#[^)\n]*\)[ \t]*(?:\n|$))+' # "On this page" table of contents (incl. nested items)
++    - '\[\s*\n+\s*(?:Previous|Next)\s*\n+[^\]]*\]\(https?://[^)]*\)' # Previous / Next chapter links
++  dropSections:
++    - '^#{2,4}\s+Check your understanding\s*$' # quiz widget (answers are rendered in the page)
++  dropLines:
++    - 'Was this helpful\?'
++    - '\[!\[Sign up for the web\.dev newsletter.*'
++
+ selectors:
+   content: "article" # if breadcrumbs/TOC get included, test ".devsite-article-body" instead
+   remove:
+diff --git a/Google AI Studio/course-translation-package/package.json b/Google AI Studio/course-translation-package/package.json
+index f03b933..3df09d9 100644
+--- a/Google AI Studio/course-translation-package/package.json	
++++ b/Google AI Studio/course-translation-package/package.json	
+@@ -9,7 +9,10 @@
+     "setup:browser": "playwright install chromium",
+     "scrape": "tsx scripts/scrape/scrape.ts",
+     "convert": "tsx scripts/convert/convert.ts",
++    "clean:source": "tsx scripts/clean/clean-source.ts",
+     "prompt": "tsx scripts/prepare/prepare.ts",
++    "glossary:prompt": "tsx scripts/glossary/prompt.ts",
++    "glossary:finalize": "tsx scripts/glossary/finalize.ts",
+     "validate": "tsx scripts/validate/validate.ts",
+     "finalize": "tsx scripts/finalize/finalize.ts",
+     "status": "tsx scripts/status.ts",
+diff --git a/Google AI Studio/course-translation-package/scripts/clean/clean-source.ts b/Google AI Studio/course-translation-package/scripts/clean/clean-source.ts
+new file mode 100644
+index 0000000..f4d18ed
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/scripts/clean/clean-source.ts	
+@@ -0,0 +1,96 @@
++/**
++ * Re-clean existing 01-source/*.md in place (no raw HTML or browser needed):
++ *   - collapses/strips the title in frontmatter and the H1 (cleanup.titleStrip)
++ *   - applies cleanup.dropBlocks / dropSections / dropLines from course.yml
++ *   - syncs source_url with the (query-free) URL in course.yml, recomputes source_hash, updates manifest
++ *
++ *   npm run clean:source -- --course my-course [--chapter 01-intro] [--dry-run]
++ *
++ * Chapters that were already translated get sourceChanged=true when their body changes.
++ */
++import fs from 'node:fs';
++import path from 'node:path';
++import { parseArgs } from 'node:util';
++import { stringify } from 'yaml';
++import { courseDirs, loadConfig } from '../lib/config.js';
++import { applyCleanup, cleanTitle } from '../lib/cleanup.js';
++import { hashBody } from '../lib/hash.js';
++import { loadManifest, saveManifest, selectChapters } from '../lib/manifest.js';
++import { splitFrontmatter } from '../lib/markdown.js';
++
++const { values: args } = parseArgs({
++	options: {
++		course: { type: 'string' },
++		chapter: { type: 'string', multiple: true },
++		'dry-run': { type: 'boolean', default: false },
++	},
++});
++
++const ADVANCED = new Set(['translated', 'validated', 'failed', 'reviewed', 'approved']);
++
++function main(): void {
++	if (!args.course) throw new Error('--course <slug> is required');
++	const cfg = loadConfig(args.course);
++	const dirs = courseDirs(cfg.slug);
++	const manifest = loadManifest(cfg);
++
++	let changedCount = 0;
++	for (const entry of selectChapters(manifest, args.chapter)) {
++		const file = path.join(dirs.source, `${entry.id}.md`);
++		if (!fs.existsSync(file)) {
++			console.log(`- ${entry.id}: no source file, skipped`);
++			continue;
++		}
++		const { fm, body } = splitFrontmatter(fs.readFileSync(file, 'utf8'));
++
++		// 1) title: frontmatter + first H1
++		const title = cleanTitle(String(fm?.title ?? entry.title ?? entry.id), cfg.cleanup);
++		let text = body.replace(/^#[ \t]+(.+)$/m, (_m, h1: string) => `# ${cleanTitle(h1, cfg.cleanup)}`);
++
++		// 2) body clean-up
++		const { markdown, stats } = applyCleanup(text, cfg.cleanup);
++		text = markdown.trim() + '\n';
++
++		const oldHash = hashBody(body);
++		const newHash = hashBody(text);
++		const bodyChanged = oldHash !== newHash;
++		const titleChanged = title !== String(fm?.title ?? '');
++		const urlChanged = fm?.source_url !== entry.url;
++
++		console.log(
++			`${bodyChanged || titleChanged || urlChanged ? 'ok' : '- '} ${entry.id}: ` +
++				`${stats.blocks} block(s), ${stats.sections} section(s), ${stats.lines} line(s) removed` +
++				`${titleChanged ? ', title cleaned' : ''}${urlChanged ? ', source_url synced' : ''}`,
++		);
++		if (!bodyChanged && !titleChanged && !urlChanged) continue;
++		changedCount++;
++		if (args['dry-run']) continue;
++
++		const newFm = stringify({
++			...(fm ?? {}),
++			id: entry.id,
++			title,
++			source_url: entry.url,
++			source_hash: newHash,
++		}).trimEnd();
++		fs.writeFileSync(file, `---\n${newFm}\n---\n\n${text}`);
++
++		entry.title = title;
++		entry.sourceHash = newHash;
++		if (bodyChanged && ADVANCED.has(entry.status)) {
++			entry.sourceChanged = true;
++			console.log('  ! this chapter was already translated: sourceChanged=true');
++		}
++		entry.updatedAt = new Date().toISOString();
++	}
++
++	if (!args['dry-run']) saveManifest(cfg, manifest);
++	console.log(`\n${changedCount} chapter(s) ${args['dry-run'] ? 'would change (dry run)' : 'updated'}.`);
++}
++
++try {
++	main();
++} catch (e) {
++	console.error(e instanceof Error ? e.message : e);
++	process.exit(1);
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/finalize/finalize.ts b/Google AI Studio/course-translation-package/scripts/finalize/finalize.ts
+index f5623e0..3f8796b 100644
+--- a/Google AI Studio/course-translation-package/scripts/finalize/finalize.ts	
++++ b/Google AI Studio/course-translation-package/scripts/finalize/finalize.ts	
+@@ -2,6 +2,7 @@
+  * Finalize stage:
+  *   --stage translated : auto-merge *.part-*.md if present, unwrap outer ```markdown fence,
+  *                        restore @@CODE_n@@ & @@IMG_n@@ placeholders if used, stamp source_hash frontmatter
++ *                        (the hash the PROMPT was built from, so a source change in between is flagged STALE)
+  *   --stage reviewed   : validate 03-reviewed/<id>.md and stamp reviewed frontmatter
+  *   --stage approved   : require 0 errors on 03-reviewed/<id>.md, mark approved, optionally --export <obsidian-dir>
+  *
+@@ -15,6 +16,7 @@ import { courseDirs, ensureDirs, loadConfig } from '../lib/config.js';
+ import { hashBody } from '../lib/hash.js';
+ import { loadManifest, saveManifest, selectChapters } from '../lib/manifest.js';
+ import { splitFrontmatter, unwrapOuterMarkdownFence } from '../lib/markdown.js';
++import { readPromptRecord } from '../lib/promptrecord.js';
+ import { validateChapter } from '../validate/validate.js';
+ 
+ const { values: args } = parseArgs({
+@@ -138,6 +140,26 @@ function main(): void {
+ 
+ 		for (const pw of placeholderRes.warnings) console.log(`  ! ${entry.id}: ${pw}`);
+ 
++		// Which source version was this translation made from?
++		let stampHash = srcHash;
++		let staleSource = false;
++		if (args.stage === 'translated') {
++			const recorded = readPromptRecord(dirs.reports, entry.id);
++			if (!recorded) {
++				console.log(`  ! ${entry.id}: no prompt record found (run "npm run prompt" first) - stamping the current source hash`);
++			} else if (recorded !== srcHash) {
++				console.log(`  ! ${entry.id}: source changed after the prompt was prepared - stamping the OLD hash so validate reports STALE_TRANSLATION`);
++				stampHash = recorded;
++				staleSource = true;
++			}
++		} else {
++			// reviewed / approved: keep the hash the translation was made from, never re-stamp with the current one
++			const trFile = path.join(dirs.translated, `${entry.id}.md`);
++			const trFm = fs.existsSync(trFile) ? splitFrontmatter(fs.readFileSync(trFile, 'utf8')).fm : null;
++			const carried = cleaned.fm?.source_hash ?? trFm?.source_hash;
++			if (typeof carried === 'string' && carried) stampHash = carried;
++		}
++
+ 		const now = new Date().toISOString();
+ 		const title = extractH1(placeholderRes.body) ?? (src.fm?.title ? String(src.fm.title) : entry.title ?? entry.id);
+ 
+@@ -147,7 +169,8 @@ function main(): void {
+ 			title,
+ 			course: cfg.title,
+ 			source_url: src.fm?.source_url ?? entry.url,
+-			source_hash: srcHash,
++			source_hash: stampHash,
++			...(cfg.license ? { license: cfg.license } : {}),
+ 			status: args.stage,
+ 			updated_at: now,
+ 		};
+@@ -173,7 +196,8 @@ function main(): void {
+ 		entry.errors = errors.length;
+ 		entry.warnings = warnings.length;
+ 		entry.updatedAt = now;
+-		if (errors.length === 0) entry.sourceChanged = undefined;
++		if (errors.length === 0 && !staleSource) entry.sourceChanged = undefined;
++		if (staleSource) entry.sourceChanged = true;
+ 
+ 		if (args.stage === 'translated') {
+ 			if (['pending', 'scraped', 'converted'].includes(entry.status)) entry.status = 'translated';
+diff --git a/Google AI Studio/course-translation-package/scripts/glossary/finalize.ts b/Google AI Studio/course-translation-package/scripts/glossary/finalize.ts
+new file mode 100644
+index 0000000..a7067a3
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/scripts/glossary/finalize.ts	
+@@ -0,0 +1,362 @@
++/**
++ * Glossary step 2/2 — validate, normalize and FREEZE the course glossary.
++ *
++ *   npm run glossary:finalize -- --course my-course [--input courses/my-course/glossary.draft.yml]
++ *                                [--prune-unused] [--allow-review] [--dry-run]
++ *
++ * Input : the YAML answer from Google AI Studio (plain YAML or inside a ```yaml fence), reviewed by you.
++ * Output: courses/<slug>/glossary.yml        machine glossary used by prompt/validate (replaces the old one,
++ *                                            previous copy kept as glossary.prev.yml)
++ *         courses/<slug>/glossary.md         readable final glossary (generated - do not edit by hand)
++ *         courses/<slug>/glossary.lock.json  freeze record; `npm run prompt` warns when the glossary changed
++ *
++ * Nothing is written when there are errors, or when `REVIEW:` notes are still open (unless --allow-review).
++ * Terms identical to config/glossary.yml are dropped (the course file only keeps what is different).
++ * When the input is a draft (not glossary.yml itself), terms and phrases that exist in the current
++ * courses/<slug>/glossary.yml but are missing from the draft are CARRIED OVER (the draft wins on the same "en").
++ * To delete a term, edit glossary.yml and re-run with --input courses/<slug>/glossary.yml.
++ */
++import fs from 'node:fs';
++import path from 'node:path';
++import { parseArgs } from 'node:util';
++import { parse, stringify } from 'yaml';
++import { courseDirs, loadConfig } from '../lib/config.js';
++import {
++	computeGlossaryHashes,
++	courseGlossaryPaths,
++	readGlossaryFile,
++	termRegex,
++	type FixedPhrase,
++	type GlossaryTerm,
++} from '../lib/glossary.js';
++import { loadManifest } from '../lib/manifest.js';
++import { splitFrontmatter } from '../lib/markdown.js';
++
++const { values: args } = parseArgs({
++	options: {
++		course: { type: 'string' },
++		input: { type: 'string' },
++		'prune-unused': { type: 'boolean', default: false },
++		'allow-review': { type: 'boolean', default: false },
++		'dry-run': { type: 'boolean', default: false },
++	},
++});
++
++const ZAWGYI_RE = /(?:^|[^\u1000-\u109F\u200B-\u200D])[\u1031\u103B\u103C]/u;
++const PARTICLE_END_RE = /(?:နဲ့|ကို|မှာ|ရဲ့|ပါတယ်|ပါမယ်|တယ်|မယ်)$/u;
++const HANDLING_ORDER = { MY: 0, VERB: 1, EN: 2 } as const;
++
++function extractYaml(raw: string): string {
++	const t = raw.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '');
++	const fences = [...t.matchAll(/^```[A-Za-z]*\n([\s\S]*?)^```[ \t]*$/gm)].map((m) => m[1]).filter((x) => /^terms:/m.test(x));
++	if (fences.length) return fences.sort((a, b) => b.length - a.length)[0];
++	const i = t.search(/^terms:/m);
++	if (i < 0) throw new Error('no top-level "terms:" key found in the input');
++	return t.slice(i);
++}
++
++interface Row extends GlossaryTerm {
++	uses: number;
++	chapters: number;
++}
++
++const esc = (s: string): string => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
++
++function main(): void {
++	if (!args.course) throw new Error('--course <slug> is required');
++	const cfg = loadConfig(args.course);
++	const dirs = courseDirs(cfg.slug);
++	const paths = courseGlossaryPaths(cfg.slug);
++	const inputFile = path.resolve(args.input ?? paths.draft);
++	if (!fs.existsSync(inputFile)) {
++		throw new Error(`input not found: ${inputFile}\n  -> save the AI Studio answer there first (see: npm run glossary:prompt)`);
++	}
++
++	const errors: string[] = [];
++	const warnings: string[] = [];
++
++	// eslint-disable-next-line @typescript-eslint/no-explicit-any
++	let data: any;
++	try {
++		data = parse(extractYaml(fs.readFileSync(inputFile, 'utf8'))) ?? {};
++	} catch (e) {
++		throw new Error(`cannot parse YAML in ${inputFile}: ${(e as Error).message}`);
++	}
++	if (!Array.isArray(data.terms)) throw new Error('"terms:" must be a list');
++
++	const global = readGlossaryFile(paths.globalYml);
++	const globalByEn = new Map(global.terms.map((t) => [t.en.toLowerCase(), t]));
++
++	// carry over what the current course glossary has and the draft does not mention
++	const draftKeys = new Set<string>(data.terms.map((t: { en?: unknown }) => String(t?.en ?? '').replace(/\s+/g, ' ').trim().toLowerCase()));
++	const draftPhraseKeys = new Set<string>(
++		(Array.isArray(data.fixed_phrases) ? data.fixed_phrases : []).map((p: { en?: unknown }) => String(p?.en ?? '').trim().toLowerCase()),
++	);
++	const existing = path.resolve(paths.yml) === inputFile ? { terms: [], phrases: [] } : readGlossaryFile(paths.yml);
++	const sameAsGlobal = (t: GlossaryTerm): boolean => {
++		const g = globalByEn.get(t.en.toLowerCase());
++		return !!g && g.handling === t.handling && (g.my ?? '') === (t.my ?? '');
++	};
++	const globalPhraseByEn = new Map(global.phrases.map((p) => [p.en.toLowerCase(), p.my]));
++	const carriedTerms = existing.terms.filter((t) => !draftKeys.has(t.en.toLowerCase()) && !sameAsGlobal(t));
++	const carriedPhrases = existing.phrases.filter(
++		(p) => !draftPhraseKeys.has(p.en.toLowerCase()) && globalPhraseByEn.get(p.en.toLowerCase()) !== p.my,
++	);
++	const rawTerms: unknown[] = [...data.terms, ...carriedTerms];
++
++	// ---- 1. normalize + per-term checks -------------------------------------------------------
++	const byEn = new Map<string, GlossaryTerm>();
++	let droppedRedundant = 0;
++	let mergedDuplicates = 0;
++	for (const raw of rawTerms as Record<string, any>[]) {
++		const en = String(raw?.en ?? '').replace(/\s+/g, ' ').trim();
++		const handling = String(raw?.handling ?? '').trim().toUpperCase();
++		const my = raw?.my ? String(raw.my).replace(/\s+/g, ' ').trim() : undefined;
++		if (!en) {
++			errors.push(`a term has no "en": ${JSON.stringify(raw)}`);
++			continue;
++		}
++		if (handling !== 'MY' && handling !== 'EN' && handling !== 'VERB') {
++			errors.push(`"${en}": handling must be MY | EN | VERB (got "${raw?.handling}")`);
++			continue;
++		}
++		if ((handling === 'MY' || handling === 'VERB') && !my) {
++			errors.push(`"${en}": ${handling} needs a "my" value`);
++			continue;
++		}
++		if (my) {
++			if (/[()（）]/.test(my)) errors.push(`"${en}": "my" must not contain brackets (the tool writes my(en) itself): ${my}`);
++			if (/[\u1040-\u1049]/.test(my)) errors.push(`"${en}": "my" uses Myanmar digits - use ASCII digits: ${my}`);
++			if (ZAWGYI_RE.test(my)) errors.push(`"${en}": "my" looks like Zawgyi, not Unicode: ${my}`);
++			if (handling === 'MY') {
++				if (PARTICLE_END_RE.test(my)) warnings.push(`"${en}": "my" ends with a particle/verb ending, MY terms should be clean nouns: ${my}`);
++				if (/[A-Za-z]/.test(my)) warnings.push(`"${en}": "my" contains Latin letters: ${my}`);
++			}
++		}
++		const aliases = Array.isArray(raw.aliases) ? raw.aliases.map(String).map((a: string) => a.trim()).filter(Boolean) : undefined;
++		const note = raw.note ? String(raw.note).trim() : undefined;
++		const term: GlossaryTerm = { en, handling, my, aliases: aliases?.length ? aliases : undefined, note };
++
++		const key = en.toLowerCase();
++		const prev = byEn.get(key);
++		if (prev) {
++			if (prev.handling === term.handling && (prev.my ?? '') === (term.my ?? '')) {
++				prev.aliases = [...new Set([...(prev.aliases ?? []), ...(term.aliases ?? [])])];
++				if (!prev.aliases.length) prev.aliases = undefined;
++				prev.note = prev.note ?? term.note;
++				mergedDuplicates++;
++			} else {
++				errors.push(
++					`"${en}" is defined twice with different decisions: ${prev.handling}/${prev.my ?? '-'} vs ${term.handling}/${term.my ?? '-'}`,
++				);
++			}
++			continue;
++		}
++		byEn.set(key, term);
++	}
++
++	// ---- 2. drop what the global glossary already says -------------------------------------------
++	for (const [key, t] of [...byEn]) {
++		const g = globalByEn.get(key);
++		if (!g) continue;
++		if (g.handling === t.handling && (g.my ?? '') === (t.my ?? '')) {
++			byEn.delete(key);
++			droppedRedundant++;
++		} else {
++			warnings.push(`"${t.en}" overrides config/glossary.yml (${g.handling}/${g.my ?? '-'} -> ${t.handling}/${t.my ?? '-'})`);
++		}
++	}
++	let terms = [...byEn.values()];
++
++	// ---- 3. cross-term consistency ---------------------------------------------------------------
++	const names = new Map<string, string>(); // lowercased en/alias -> owner en
++	for (const t of terms) {
++		for (const n of [t.en, ...(t.aliases ?? [])]) {
++			const k = n.toLowerCase();
++			const owner = names.get(k);
++			if (owner && owner !== t.en) warnings.push(`"${n}" is used by both "${owner}" and "${t.en}" (en/alias)`);
++			else names.set(k, t.en);
++		}
++	}
++	const withMy = [
++		...terms.filter((t) => t.my),
++		...global.terms.filter((g) => g.my && !byEn.has(g.en.toLowerCase())),
++	];
++	const owners = new Map<string, string>();
++	for (const t of withMy) {
++		const owner = owners.get(t.my!);
++		if (owner && owner.toLowerCase() !== t.en.toLowerCase()) errors.push(`same Burmese "${t.my}" for two different terms: "${owner}" and "${t.en}"`);
++		else owners.set(t.my!, t.en);
++	}
++	const myTerms = withMy.filter((t) => t.handling === 'MY');
++	let subPairs = 0;
++	for (const a of myTerms) {
++		for (const b of myTerms) {
++			if (a !== b && a.my !== b.my && a.my!.includes(b.my!)) {
++				if (subPairs++ < 8) warnings.push(`MY "${b.my}" (${b.en}) is a substring of "${a.my}" (${a.en}) - the validator may false-positive`);
++			}
++		}
++	}
++	if (subPairs > 8) warnings.push(`... and ${subPairs - 8} more substring pair(s)`);
++
++	// ---- 4. usage in the course text ---------------------------------------------------------------
++	const manifest = loadManifest(cfg);
++	const bodies: string[] = [];
++	for (const entry of manifest.chapters) {
++		const file = path.join(dirs.source, `${entry.id}.md`);
++		if (!fs.existsSync(file)) continue;
++		const body = splitFrontmatter(fs.readFileSync(file, 'utf8')).body
++			.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, ' ')
++			.replace(/`[^`\n]*`/g, ' ')
++			.replace(/\]\([^)]*\)/g, ']');
++		bodies.push(body);
++	}
++	if (bodies.length === 0) warnings.push('no 01-source chapters found - usage counts are 0');
++
++	let rows: Row[] = terms.map((t) => {
++		let uses = 0;
++		let chapters = 0;
++		for (const b of bodies) {
++			const n = b.match(termRegex(t.en, t.aliases))?.length ?? 0;
++			uses += n;
++			if (n) chapters++;
++		}
++		return { ...t, uses, chapters };
++	});
++	const unused = rows.filter((r) => r.uses === 0 && bodies.length > 0);
++	if (unused.length) {
++		if (args['prune-unused']) {
++			rows = rows.filter((r) => !unused.includes(r));
++			console.log(`pruned ${unused.length} term(s) not found in any chapter`);
++		} else {
++			for (const r of unused) warnings.push(`"${r.en}" not found in any chapter prose (use --prune-unused to drop)`);
++		}
++	}
++	terms = rows;
++
++	// ---- 5. fixed phrases --------------------------------------------------------------------------------
++	const phrases = new Map<string, FixedPhrase>();
++	const globalPhrases = new Map(global.phrases.map((p) => [p.en.toLowerCase(), p]));
++	for (const p of [...(Array.isArray(data.fixed_phrases) ? data.fixed_phrases : []), ...carriedPhrases]) {
++		const en = String(p?.en ?? '').trim();
++		const my = String(p?.my ?? '').trim();
++		if (!en || !my) {
++			errors.push(`fixed_phrases entry needs "en" and "my": ${JSON.stringify(p)}`);
++			continue;
++		}
++		const key = en.toLowerCase();
++		const prev = phrases.get(key);
++		if (prev && prev.my !== my) errors.push(`fixed phrase "${en}" is defined twice with different Burmese`);
++		else if (globalPhrases.get(key)?.my === my) continue;
++		else phrases.set(key, { en, my });
++	}
++
++	// ---- 6. REVIEW gate ----------------------------------------------------------------------------------
++	const review = rows.filter((r) => /^review\b/i.test(r.note ?? ''));
++	if (review.length && !args['allow-review']) {
++		for (const r of review) errors.push(`REVIEW open: "${r.en}" - ${r.note}  (decide, remove the "REVIEW:" note, or use --allow-review)`);
++	}
++
++	// ---- report ---------------------------------------------------------------------------------------------
++	const count = (h: string) => rows.filter((r) => r.handling === h).length;
++	console.log(
++		`${path.relative(process.cwd(), inputFile)}: ${rows.length} term(s) kept ` +
++			`(MY ${count('MY')}, VERB ${count('VERB')}, EN ${count('EN')}), ${phrases.size} fixed phrase(s); ` +
++			`${droppedRedundant} identical to config/glossary.yml dropped, ${mergedDuplicates} duplicate(s) merged` +
++			(carriedTerms.length || carriedPhrases.length ? `, carried over ${carriedTerms.length} term(s) + ${carriedPhrases.length} phrase(s) from the current glossary.yml` : ''),
++	);
++	for (const w of warnings) console.log(`  warn  ${w}`);
++	for (const e of errors) console.log(`  ERROR ${e}`);
++	if (errors.length) {
++		console.log(`\n${errors.length} error(s) - nothing written. Fix the draft and run again.`);
++		process.exitCode = 1;
++		return;
++	}
++	if (args['dry-run']) {
++		console.log('\n(dry run - nothing written)');
++		return;
++	}
++
++	// ---- write -----------------------------------------------------------------------------------------------
++	rows.sort(
++		(a, b) => HANDLING_ORDER[a.handling] - HANDLING_ORDER[b.handling] || a.en.toLowerCase().localeCompare(b.en.toLowerCase()),
++	);
++	const outTerms = rows.map((r) => {
++		const o: Record<string, unknown> = { en: r.en, handling: r.handling };
++		if (r.my) o.my = r.my;
++		if (r.aliases?.length) o.aliases = r.aliases;
++		if (r.note) o.note = r.note;
++		return o;
++	});
++	const outPhrases = [...phrases.values()].sort((a, b) => a.en.localeCompare(b.en)).map((p) => ({ en: p.en, my: p.my }));
++	const today = new Date().toISOString().slice(0, 10);
++	const header =
++		`# Course glossary: ${cfg.slug} (FROZEN ${today})\n` +
++		`# Built from the whole course by: npm run glossary:prompt -> AI Studio -> npm run glossary:finalize\n` +
++		`# Only differences from config/glossary.yml live here. Do not add terms while translating;\n` +
++		`# to change something, edit this file and re-run: npm run glossary:finalize -- --course ${cfg.slug} --input courses/${cfg.slug}/glossary.yml\n`;
++	const yml = header + stringify({ terms: outTerms, fixed_phrases: outPhrases }, { lineWidth: 0 });
++
++	if (fs.existsSync(paths.yml)) {
++		const old = fs.readFileSync(paths.yml, 'utf8');
++		if (old !== yml) fs.writeFileSync(path.join(dirs.root, 'glossary.prev.yml'), old);
++	}
++	fs.writeFileSync(paths.yml, yml);
++
++	// glossary.md
++	const section = (h: 'MY' | 'VERB' | 'EN', title: string, hint: string): string[] => {
++		const list = rows.filter((r) => r.handling === h);
++		if (!list.length) return [];
++		return [
++			`## ${title} (${list.length})`,
++			'',
++			hint,
++			'',
++			'| English | Burmese | Aliases | Uses | Chapters | Note |',
++			'|---|---|---|---:|---:|---|',
++			...list.map(
++				(r) =>
++					`| ${esc(r.en)} | ${r.my ? esc(h === 'MY' ? `${r.my}(${r.en})` : r.my) : '—'} | ${esc((r.aliases ?? []).join(', '))} | ${r.uses} | ${r.chapters}/${bodies.length} | ${esc(r.note ?? '')} |`,
++			),
++			'',
++		];
++	};
++	const md = [
++		`# ${cfg.title} — Glossary`,
++		'',
++		`> **FROZEN ${today}** · ${rows.length} course terms + ${phrases.size} fixed phrase(s). Generated from \`glossary.yml\` by \`npm run glossary:finalize\` — do not edit this file by hand.`,
++		`> Terms from \`config/glossary.yml\` (${global.terms.length}) also apply and are not repeated here.`,
++		'',
++		...section('MY', 'MY — always `my(en)`', 'Translate and write as `my(en)` on every occurrence.'),
++		...section('VERB', 'VERB — English root + Burmese helper', 'Keep the English verb and add the Burmese helper.'),
++		...section('EN', 'EN — keep English', 'Never translate, no brackets.'),
++		...(phrases.size
++			? [
++					`## Fixed phrases (${phrases.size})`,
++					'',
++					'| English | Burmese |',
++					'|---|---|',
++					...[...phrases.values()].map((p) => `| ${esc(p.en)} | ${esc(p.my)} |`),
++					'',
++				]
++			: []),
++	].join('\n');
++	fs.writeFileSync(paths.md, md);
++
++	const hashes = computeGlossaryHashes(cfg.slug);
++	fs.writeFileSync(
++		paths.lock,
++		JSON.stringify({ frozenAt: new Date().toISOString(), terms: rows.length, phrases: phrases.size, course: hashes.course, global: hashes.global }, null, 2) + '\n',
++	);
++
++	console.log(
++		`\nok  ${path.relative(process.cwd(), paths.yml)}\nok  ${path.relative(process.cwd(), paths.md)}\nok  ${path.relative(process.cwd(), paths.lock)}  (glossary frozen)`,
++	);
++}
++
++try {
++	main();
++} catch (e) {
++	console.error(e instanceof Error ? e.message : e);
++	process.exit(1);
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/glossary/prompt.ts b/Google AI Studio/course-translation-package/scripts/glossary/prompt.ts
+new file mode 100644
+index 0000000..930eacb
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/scripts/glossary/prompt.ts	
+@@ -0,0 +1,150 @@
++/**
++ * Glossary step 1/2 — build the prompt that asks Google AI Studio for the COURSE-WIDE glossary,
++ * before any chapter is translated.
++ *
++ *   npm run glossary:prompt -- --course my-course [--max-chars 450000] [--keep-code]
++ *
++ * Output: courses/<slug>/reports/glossary-prompt.md  (or glossary-prompt.part-N.md when split)
++ * Then: paste config/glossary-builder-instruction.md into AI Studio System Instructions, paste the prompt,
++ * save the YAML answer to courses/<slug>/glossary.draft.yml, review it, and run `npm run glossary:finalize`.
++ */
++import fs from 'node:fs';
++import path from 'node:path';
++import { parseArgs } from 'node:util';
++import { courseDirs, ensureDirs, loadConfig } from '../lib/config.js';
++import { loadGlossary } from '../lib/glossary.js';
++import { loadManifest } from '../lib/manifest.js';
++import { splitFrontmatter } from '../lib/markdown.js';
++
++const { values: args } = parseArgs({
++	options: {
++		course: { type: 'string' },
++		'max-chars': { type: 'string', default: '0' }, // 0 = one prompt for the whole course
++		'keep-code': { type: 'boolean', default: false },
++	},
++});
++
++/** Replace fenced code blocks and images so the prompt is smaller (terms live in prose). */
++function slimBody(body: string, keepCode: boolean): string {
++	const out: string[] = [];
++	let fence = '';
++	for (const line of body.split('\n')) {
++		const m = line.match(/^\s*(`{3,}|~{3,})/);
++		if (fence) {
++			if (keepCode) out.push(line);
++			if (m && m[1][0] === fence[0] && m[1].length >= fence.length && /^\s*(`{3,}|~{3,})\s*$/.test(line)) fence = '';
++			continue;
++		}
++		if (m) {
++			fence = m[1];
++			if (keepCode) out.push(line);
++			else out.push('[code block omitted]');
++			continue;
++		}
++		out.push(line);
++	}
++	return out
++		.join('\n')
++		.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_m, alt: string) => (alt.trim() ? `[image: ${alt.trim()}]` : '[image]'))
++		.replace(/\n{3,}/g, '\n\n')
++		.trim();
++}
++
++function main(): void {
++	if (!args.course) throw new Error('--course <slug> is required');
++	const cfg = loadConfig(args.course);
++	const dirs = courseDirs(cfg.slug);
++	ensureDirs(cfg.slug);
++	const manifest = loadManifest(cfg);
++	const maxChars = Number(args['max-chars']) || 0;
++
++	const chapters: { id: string; title: string; text: string }[] = [];
++	for (const entry of manifest.chapters) {
++		const file = path.join(dirs.source, `${entry.id}.md`);
++		if (!fs.existsSync(file)) {
++			console.log(`! ${entry.id}: no 01-source file - the glossary will not see this chapter`);
++			continue;
++		}
++		const { fm, body } = splitFrontmatter(fs.readFileSync(file, 'utf8'));
++		chapters.push({
++			id: entry.id,
++			title: String(fm?.title ?? entry.title ?? entry.id),
++			text: slimBody(body, args['keep-code']),
++		});
++	}
++	if (chapters.length === 0) throw new Error('no chapters in 01-source yet (run scrape/convert first)');
++
++	const glossaryLines = loadGlossary(cfg.slug)
++		.map((t) => `${t.en} | ${t.handling} | ${t.my ?? ''}`)
++		.join('\n');
++
++	// split by whole chapters
++	const blocks = chapters.map((c) => `=== CHAPTER ${c.id} | ${c.title} ===\n\n${c.text}`);
++	const batches: string[][] = [];
++	let cur: string[] = [];
++	let size = 0;
++	for (const b of blocks) {
++		if (maxChars && cur.length && size + b.length > maxChars) {
++			batches.push(cur);
++			cur = [];
++			size = 0;
++		}
++		cur.push(b);
++		size += b.length;
++	}
++	if (cur.length) batches.push(cur);
++
++	for (const f of fs.readdirSync(dirs.reports)) {
++		if (/^glossary-prompt(\.part-\d+)?\.md$/.test(f)) fs.rmSync(path.join(dirs.reports, f));
++	}
++
++	batches.forEach((batch, idx) => {
++		const multi = batches.length > 1;
++		const partLabel = multi ? ` (Part ${idx + 1}/${batches.length})` : '';
++		const text = [
++			`# Course Glossary Prompt${partLabel}: ${cfg.slug}`,
++			'',
++			'> **AI Studio Setup**: paste `config/glossary-builder-instruction.md` into System Instructions (turn OFF Search/URL tools,',
++			'> Thinking effort high), then paste everything below `--- USER PROMPT ---` into the chat.',
++			multi && idx > 0
++				? `> Part ${idx + 1}: first paste the COMPLETE YAML answer of Part ${idx} into the "Previous draft" section below.`
++				: '',
++			multi
++				? idx === batches.length - 1
++					? '> This is the last part: save the YAML answer to `glossary.draft.yml`.'
++					: '> Keep the YAML answer for the next part (do not finalize yet).'
++				: '> Save the YAML answer to `glossary.draft.yml` in the course folder, review it, then run `npm run glossary:finalize`.',
++			'',
++			'--- USER PROMPT ---',
++			'',
++			`Build the course glossary for **${cfg.title}** (\`${cfg.slug}\`) following the system instruction.${partLabel}`,
++			`${chapters.length} chapters in total; this prompt contains ${batch.length}.`,
++			'Output ONLY the YAML (`terms:` and `fixed_phrases:`), nothing else.',
++			'',
++			'## Existing glossary (English | HANDLING | Burmese)',
++			'',
++			glossaryLines || '(none)',
++			'',
++			multi && idx > 0 ? '## Previous draft\n\n(paste the complete YAML from the previous part here)\n' : '',
++			'## Course text',
++			'',
++			batch.join('\n\n'),
++			'',
++		]
++			.filter((x) => x !== undefined)
++			.join('\n')
++			.replace(/\n{3,}/g, '\n\n');
++
++		const name = multi ? `glossary-prompt.part-${idx + 1}.md` : 'glossary-prompt.md';
++		const out = path.join(dirs.reports, name);
++		fs.writeFileSync(out, text);
++		console.log(`ok ${path.relative(process.cwd(), out)}  (${batch.length} chapter(s), ${text.length} chars, ~${Math.round(text.length / 4)} tokens)`);
++	});
++}
++
++try {
++	main();
++} catch (e) {
++	console.error(e instanceof Error ? e.message : e);
++	process.exit(1);
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/cleanup.ts b/Google AI Studio/course-translation-package/scripts/lib/cleanup.ts
+new file mode 100644
+index 0000000..2d7d14b
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/scripts/lib/cleanup.ts	
+@@ -0,0 +1,115 @@
++/**
++ * Deterministic clean-up of scraped Markdown, driven by the optional `cleanup:` block of course.yml.
++ * Used by convert (new scrapes) and by `npm run clean:source` (existing 01-source files).
++ *
++ *   cleanup:
++ *     titleStrip:   [regex]   removed from the chapter title / H1 (case-insensitive)
++ *     dropBlocks:   [regex]   multi-line regex (flags "gm"); every match is deleted
++ *     dropSections: [regex]   matched against a heading line; the heading and everything under it
++ *                             (until the next heading of the same or higher level) is deleted
++ *     dropLines:    [regex]   a whole line matching ^(?:regex)$ is deleted
++ *
++ * Section/line rules never touch fenced code blocks. Block rules run on the whole text first.
++ */
++
++export interface CleanupConfig {
++	titleStrip: string[];
++	dropBlocks: string[];
++	dropSections: string[];
++	dropLines: string[];
++}
++
++export const EMPTY_CLEANUP: CleanupConfig = { titleStrip: [], dropBlocks: [], dropSections: [], dropLines: [] };
++
++export interface CleanupStats {
++	blocks: number;
++	sections: number;
++	lines: number;
++}
++
++export function parseCleanupConfig(raw: unknown, file = 'course.yml'): CleanupConfig {
++	// eslint-disable-next-line @typescript-eslint/no-explicit-any
++	const r: any = raw ?? {};
++	const list = (k: string): string[] => {
++		const v = r[k];
++		if (v === undefined || v === null) return [];
++		if (!Array.isArray(v)) throw new Error(`${file}: cleanup.${k} must be a list of regex strings`);
++		return v.map(String);
++	};
++	const cfg: CleanupConfig = {
++		titleStrip: list('titleStrip'),
++		dropBlocks: list('dropBlocks'),
++		dropSections: list('dropSections'),
++		dropLines: list('dropLines'),
++	};
++	for (const [key, patterns] of Object.entries(cfg) as [keyof CleanupConfig, string[]][]) {
++		for (const p of patterns) {
++			try {
++				new RegExp(p, key === 'dropBlocks' ? 'gm' : 'i');
++			} catch (e) {
++				throw new Error(`${file}: cleanup.${key} has an invalid regex ${JSON.stringify(p)}: ${(e as Error).message}`);
++			}
++		}
++	}
++	return cfg;
++}
++
++/** Collapse whitespace and strip site boilerplate that got glued to a title. */
++export function cleanTitle(title: string, c: CleanupConfig): string {
++	let t = title.replace(/\s+/g, ' ').trim();
++	for (const p of c.titleStrip) t = t.replace(new RegExp(p, 'i'), '').trim();
++	return t;
++}
++
++export function applyCleanup(md: string, c: CleanupConfig): { markdown: string; stats: CleanupStats } {
++	const stats: CleanupStats = { blocks: 0, sections: 0, lines: 0 };
++	let text = md.replace(/\r\n/g, '\n');
++
++	for (const p of c.dropBlocks) {
++		text = text.replace(new RegExp(p, 'gm'), () => {
++			stats.blocks++;
++			return '';
++		});
++	}
++
++	const sectionRes = c.dropSections.map((p) => new RegExp(p, 'i'));
++	const lineRes = c.dropLines.map((p) => new RegExp(`^(?:${p})$`, 'i'));
++
++	const out: string[] = [];
++	let fence = '';
++	let skipLevel = 0;
++
++	for (const line of text.split('\n')) {
++		if (fence) {
++			if (!skipLevel) out.push(line);
++			const close = line.match(/^\s*(`{3,}|~{3,})\s*$/);
++			if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = '';
++			continue;
++		}
++		const open = line.match(/^\s*(`{3,}|~{3,})/);
++		if (open) {
++			fence = open[1];
++			if (!skipLevel) out.push(line);
++			continue;
++		}
++		const h = line.match(/^(#{1,6})\s+\S/);
++		if (h) {
++			const level = h[1].length;
++			if (skipLevel && level <= skipLevel) skipLevel = 0;
++			if (!skipLevel && sectionRes.some((re) => re.test(line))) {
++				skipLevel = level;
++				stats.sections++;
++				continue;
++			}
++		}
++		if (skipLevel) continue;
++		if (lineRes.some((re) => re.test(line.trim()))) {
++			stats.lines++;
++			continue;
++		}
++		out.push(line);
++	}
++
++	const markdown = out.join('\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
++	return { markdown, stats };
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/config.ts b/Google AI Studio/course-translation-package/scripts/lib/config.ts
+index 16ecea0..eefb5a6 100644
+--- a/Google AI Studio/course-translation-package/scripts/lib/config.ts	
++++ b/Google AI Studio/course-translation-package/scripts/lib/config.ts	
+@@ -2,6 +2,7 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { parse } from 'yaml';
++import { parseCleanupConfig, type CleanupConfig } from './cleanup.js';
+ 
+ export interface ChapterRef {
+ 	id: string;
+@@ -13,13 +14,14 @@ export interface CourseConfig {
+ 	title: string;
+ 	license: string;
+ 	chapters: ChapterRef[];
+-	discover?: { url: string; linkSelector: string; include?: string };
++	discover?: { url: string; linkSelector: string; include?: string; keepQuery?: boolean }; // query strings (?continue=...) are stripped unless keepQuery
+ 	selectors: {
+ 		content: string; // main content container (single CSS selector)
+ 		remove: string[]; // elements removed before conversion (added to the defaults)
+ 		expand: string[]; // clicked inside content (accordions, tabs)
+ 		reveal: string[]; // un-hidden inside the page before saving HTML
+ 	};
++	cleanup: CleanupConfig; // deterministic Markdown clean-up after conversion (see lib/cleanup.ts)
+ 	validation: {
+ 		codeBlocks: 'exact' | 'lenient'; // lenient ignores code comments (they may be translated)
+ 		inlineCode: 'warn' | 'error' | 'off';
+@@ -109,6 +111,7 @@ export function loadConfig(slug: string): CourseConfig {
+ 			expand: sel.expand ?? [...DEFAULTS.selectors.expand],
+ 			reveal: sel.reveal ?? [...DEFAULTS.selectors.reveal],
+ 		},
++		cleanup: parseCleanupConfig(user.cleanup, dirs.config),
+ 		validation: {
+ 			...DEFAULTS.validation,
+ 			techSectionForbidden: [...DEFAULTS.validation.techSectionForbidden],
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/convert.ts b/Google AI Studio/course-translation-package/scripts/lib/convert.ts
+index d9a8caa..ef4390b 100644
+--- a/Google AI Studio/course-translation-package/scripts/lib/convert.ts	
++++ b/Google AI Studio/course-translation-package/scripts/lib/convert.ts	
+@@ -1,6 +1,7 @@
+ import { JSDOM } from 'jsdom';
+ import TurndownService from 'turndown';
+ import gfmPkg from 'turndown-plugin-gfm';
++import { applyCleanup, cleanTitle, EMPTY_CLEANUP, type CleanupConfig } from './cleanup.js';
+ 
+ const { gfm } = gfmPkg;
+ 
+@@ -175,6 +176,7 @@ export function htmlToMarkdown(
+   html: string,
+   pageUrl: string,
+   sel: { content: string; remove: string[] },
++  cleanup: CleanupConfig = EMPTY_CLEANUP,
+ ): ConvertResult {
+   const dom = new JSDOM(html, { url: pageUrl });
+   const doc = dom.window.document;
+@@ -184,7 +186,19 @@ export function htmlToMarkdown(
+ 
+   labelTabPanels(doc, root);
+   for (const s of sel.remove) root.querySelectorAll(s).forEach((e) => e.remove());
+-  const title = root.querySelector('h1')?.textContent?.trim() || doc.title.trim() || 'Untitled';
++  const h1 = root.querySelector('h1');
++  // Prefer the h1's own text nodes: site widgets ("Stay organized with collections...") are nested elements.
++  const ownText = h1
++    ? [...h1.childNodes]
++        .filter((n) => n.nodeType === 3)
++        .map((n) => n.textContent ?? '')
++        .join(' ')
++    : '';
++  const title =
++    cleanTitle(ownText || h1?.textContent || '', cleanup) ||
++    cleanTitle(doc.title.split('|')[0], cleanup) ||
++    'Untitled';
++  if (h1) h1.textContent = title;
+   handleMermaid(doc, root, warnings);
+   normalizeCodeBlocks(doc);
+ 
+@@ -207,6 +221,9 @@ export function htmlToMarkdown(
+     if (!images.includes(abs)) images.push(abs);
+   });
+ 
+-  const markdown = turndown.turndown(root.innerHTML).replace(/\u00a0/g, ' ').trim();
++  const raw = turndown.turndown(root.innerHTML).replace(/\u00a0/g, ' ').trim();
++  const { markdown, stats } = applyCleanup(raw, cleanup);
++  const removed = stats.blocks + stats.sections + stats.lines;
++  if (removed) warnings.push(`cleanup removed ${stats.blocks} block(s), ${stats.sections} section(s), ${stats.lines} line(s)`);
+   return { markdown, title, images, warnings };
+ }
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/glossary.ts b/Google AI Studio/course-translation-package/scripts/lib/glossary.ts
+index 5ccb093..fd543f4 100644
+--- a/Google AI Studio/course-translation-package/scripts/lib/glossary.ts	
++++ b/Google AI Studio/course-translation-package/scripts/lib/glossary.ts	
+@@ -2,6 +2,7 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { parse } from 'yaml';
+ import { CONFIG_DIR, courseDirs } from './config.js';
++import { sha256 } from './hash.js';
+ 
+ export type TermHandling = 'MY' | 'EN' | 'VERB';
+ 
+@@ -20,7 +21,7 @@ export interface FixedPhrase {
+ 
+ export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+ 
+-function readGlossaryFile(file: string): { terms: GlossaryTerm[]; phrases: FixedPhrase[] } {
++export function readGlossaryFile(file: string): { terms: GlossaryTerm[]; phrases: FixedPhrase[] } {
+ 	if (!fs.existsSync(file)) return { terms: [], phrases: [] };
+ 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 	const data: any = parse(fs.readFileSync(file, 'utf8')) ?? {};
+@@ -78,3 +79,38 @@ export function termRegex(en: string, aliases?: string[]): RegExp {
+ 	const group = all.map((f) => `${escapeRe(f)}(?:s|es)?`).join('|');
+ 	return new RegExp(`(?<![A-Za-z-])(?:${group})(?![A-Za-z-])`, 'gi');
+ }
++
++/** Course glossary files: glossary.yml (machine) is the source of truth, glossary.md is generated for reading. */
++export function courseGlossaryPaths(slug: string) {
++	const root = courseDirs(slug).root;
++	return {
++		draft: path.join(root, 'glossary.draft.yml'),
++		yml: path.join(root, 'glossary.yml'),
++		md: path.join(root, 'glossary.md'),
++		lock: path.join(root, 'glossary.lock.json'),
++		globalYml: path.join(CONFIG_DIR, 'glossary.yml'),
++	};
++}
++
++const fileHash = (file: string): string => (fs.existsSync(file) ? sha256(fs.readFileSync(file, 'utf8')) : '');
++
++export function computeGlossaryHashes(slug: string): { course: string; global: string } {
++	const p = courseGlossaryPaths(slug);
++	return { course: fileHash(p.yml), global: fileHash(p.globalYml) };
++}
++
++/** Is the course glossary frozen (built with `npm run glossary:finalize`) and unchanged since? */
++export function checkGlossaryFrozen(slug: string): { ok: boolean; message: string } {
++	const p = courseGlossaryPaths(slug);
++	if (!fs.existsSync(p.lock)) {
++		return {
++			ok: false,
++			message: `no frozen course glossary yet - build it first: npm run glossary:prompt -- --course ${slug}  (then glossary:finalize)`,
++		};
++	}
++	const lock = JSON.parse(fs.readFileSync(p.lock, 'utf8')) as { course?: string; global?: string };
++	const now = computeGlossaryHashes(slug);
++	if (lock.course !== now.course) return { ok: false, message: 'glossary.yml changed after it was frozen - re-run: npm run glossary:finalize' };
++	if (lock.global !== now.global) return { ok: false, message: 'config/glossary.yml changed after the course glossary was frozen - review, then re-run glossary:finalize' };
++	return { ok: true, message: 'course glossary is frozen' };
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/pipeline.ts b/Google AI Studio/course-translation-package/scripts/lib/pipeline.ts
+index b59da03..d2fc1b4 100644
+--- a/Google AI Studio/course-translation-package/scripts/lib/pipeline.ts	
++++ b/Google AI Studio/course-translation-package/scripts/lib/pipeline.ts	
+@@ -14,7 +14,7 @@ export async function convertAndStore(
+   opts: { images: boolean; log: (msg: string) => void },
+ ): Promise<void> {
+   const dirs = courseDirs(cfg.slug);
+-  const conv = htmlToMarkdown(html, entry.url, cfg.selectors);
++  const conv = htmlToMarkdown(html, entry.url, cfg.selectors, cfg.cleanup);
+   let md = conv.markdown;
+   if (opts.images && conv.images.length) md = await downloadImages(conv.images, md, dirs.assets, opts.log);
+ 
+diff --git a/Google AI Studio/course-translation-package/scripts/lib/promptrecord.ts b/Google AI Studio/course-translation-package/scripts/lib/promptrecord.ts
+new file mode 100644
+index 0000000..65f4f0d
+--- /dev/null
++++ b/Google AI Studio/course-translation-package/scripts/lib/promptrecord.ts	
+@@ -0,0 +1,26 @@
++import fs from 'node:fs';
++import path from 'node:path';
++
++/**
++ * `npm run prompt` records which source hash each prompt was built from, so `finalize` can tell
++ * when the source changed between prompting and finalizing (instead of stamping the current hash).
++ */
++export function writePromptRecord(reportsDir: string, id: string, sourceHash: string): void {
++	fs.mkdirSync(reportsDir, { recursive: true });
++	const rec = { id, sourceHash, createdAt: new Date().toISOString() };
++	fs.writeFileSync(path.join(reportsDir, `${id}.prompt-meta.json`), JSON.stringify(rec, null, 2) + '\n');
++}
++
++export function readPromptRecord(reportsDir: string, id: string): string | null {
++	for (const name of [`${id}.prompt-meta.json`, `${id}.placeholders.json`]) {
++		const file = path.join(reportsDir, name);
++		if (!fs.existsSync(file)) continue;
++		try {
++			const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { sourceHash?: string };
++			if (data.sourceHash && data.sourceHash !== 'unknown') return data.sourceHash;
++		} catch {
++			/* try the next file */
++		}
++	}
++	return null;
++}
+diff --git a/Google AI Studio/course-translation-package/scripts/prepare/prepare.ts b/Google AI Studio/course-translation-package/scripts/prepare/prepare.ts
+index b494667..c204d18 100644
+--- a/Google AI Studio/course-translation-package/scripts/prepare/prepare.ts	
++++ b/Google AI Studio/course-translation-package/scripts/prepare/prepare.ts	
+@@ -10,9 +10,10 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { parseArgs } from 'node:util';
+ import { CONFIG_DIR, courseDirs, ensureDirs, loadConfig } from '../lib/config.js';
+-import { loadFixedPhrases, loadGlossary, termRegex } from '../lib/glossary.js';
++import { checkGlossaryFrozen, loadFixedPhrases, loadGlossary, termRegex } from '../lib/glossary.js';
+ import { loadManifest, selectChapters } from '../lib/manifest.js';
+ import { splitFrontmatter } from '../lib/markdown.js';
++import { writePromptRecord } from '../lib/promptrecord.js';
+ 
+ const { values: args } = parseArgs({
+ 	options: {
+@@ -137,6 +138,11 @@ function main(): void {
+ 	const fixedPhrases = loadFixedPhrases(cfg.slug);
+ 	const maxChars = Number(args['max-chars']) || 0;
+ 
++	if (args.mode !== 'teach') {
++		const frozen = checkGlossaryFrozen(cfg.slug);
++		if (!frozen.ok) console.log(`! glossary: ${frozen.message}\n`);
++	}
++
+ 	const sysFile = path.join(CONFIG_DIR, 'system-instruction.md');
+ 	const styleFile = path.join(CONFIG_DIR, 'style-guide.md');
+ 	if (!fs.existsSync(sysFile)) console.log(`! missing ${sysFile}`);
+@@ -188,6 +194,8 @@ function main(): void {
+ 			continue;
+ 		}
+ 
++		writePromptRecord(dirs.reports, entry.id, sourceHash);
++
+ 		let body = src.body.trim();
+ 		if (args.placeholders) {
+ 			if (cfg.validation.codeBlocks === 'lenient') {
+@@ -209,7 +217,7 @@ function main(): void {
+ 				if (t.handling === 'VERB') return `- \`${t.en}\`${al} -> **VERB**: keep English root + Burmese helper (e.g. \`${t.my ?? t.en + ' လုပ်'}\`)`;
+ 				return `- \`${t.en}\`${al} -> **EN**: keep English only`;
+ 			})
+-			: ['- (No matching glossary terms — note any new technical terms for config/new-terms.md)'];
++			: ['- (No matching glossary terms — the glossary is frozen: do not invent new glossary terms; keep technical identifiers in English)'];
+ 
+ 		const matchedPhrases = fixedPhrases.filter((p) => body.toLowerCase().includes(p.en.toLowerCase()));
+ 		const phraseLines = matchedPhrases.map((p) => `- "${p.en}" -> "${p.my}"`);
+diff --git a/Google AI Studio/course-translation-package/scripts/scrape/scrape.ts b/Google AI Studio/course-translation-package/scripts/scrape/scrape.ts
+index dc60464..d4d7190 100644
+--- a/Google AI Studio/course-translation-package/scripts/scrape/scrape.ts	
++++ b/Google AI Studio/course-translation-package/scripts/scrape/scrape.ts	
+@@ -101,7 +101,17 @@ async function discover(cfg: CourseConfig, context: BrowserContext): Promise<voi
+   await openPage(page, d.url);
+   const hrefs = await page.$$eval(d.linkSelector, (as) => as.map((a) => (a as HTMLAnchorElement).href));
+   const include = d.include ? new RegExp(d.include) : null;
+-  const urls = [...new Set(hrefs.map((h) => h.split('#')[0]))].filter((u) => !include || include.test(u));
++  const normalize = (h: string): string => {
++    try {
++      const u = new URL(h);
++      u.hash = '';
++      if (!d.keepQuery) u.search = ''; // drop tracking/session params such as ?continue=...
++      return u.href;
++    } catch {
++      return h.split('#')[0];
++    }
++  };
++  const urls = [...new Set(hrefs.map(normalize))].filter((u) => !include || include.test(u));
+   log('chapters:');
+   urls.forEach((u, i) => {
+     const slug = new URL(u).pathname.split('/').filter(Boolean).pop() ?? `chapter-${i + 1}`;

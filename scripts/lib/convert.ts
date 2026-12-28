@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
 import gfmPkg from 'turndown-plugin-gfm';
+import { applyCleanup, cleanTitle, EMPTY_CLEANUP, type CleanupConfig } from './cleanup.js';
 
 const { gfm } = gfmPkg;
 
@@ -175,6 +176,7 @@ export function htmlToMarkdown(
   html: string,
   pageUrl: string,
   sel: { content: string; remove: string[] },
+  cleanup: CleanupConfig = EMPTY_CLEANUP,
 ): ConvertResult {
   const dom = new JSDOM(html, { url: pageUrl });
   const doc = dom.window.document;
@@ -184,7 +186,19 @@ export function htmlToMarkdown(
 
   labelTabPanels(doc, root);
   for (const s of sel.remove) root.querySelectorAll(s).forEach((e) => e.remove());
-  const title = root.querySelector('h1')?.textContent?.trim() || doc.title.trim() || 'Untitled';
+  const h1 = root.querySelector('h1');
+  // Prefer the h1's own text nodes: site widgets ("Stay organized with collections...") are nested elements.
+  const ownText = h1
+    ? [...h1.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent ?? '')
+        .join(' ')
+    : '';
+  const title =
+    cleanTitle(ownText || h1?.textContent || '', cleanup) ||
+    cleanTitle(doc.title.split('|')[0], cleanup) ||
+    'Untitled';
+  if (h1) h1.textContent = title;
   handleMermaid(doc, root, warnings);
   normalizeCodeBlocks(doc);
 
@@ -207,6 +221,9 @@ export function htmlToMarkdown(
     if (!images.includes(abs)) images.push(abs);
   });
 
-  const markdown = turndown.turndown(root.innerHTML).replace(/\u00a0/g, ' ').trim();
+  const raw = turndown.turndown(root.innerHTML).replace(/\u00a0/g, ' ').trim();
+  const { markdown, stats } = applyCleanup(raw, cleanup);
+  const removed = stats.blocks + stats.sections + stats.lines;
+  if (removed) warnings.push(`cleanup removed ${stats.blocks} block(s), ${stats.sections} section(s), ${stats.lines} line(s)`);
   return { markdown, title, images, warnings };
 }

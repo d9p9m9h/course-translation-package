@@ -101,7 +101,17 @@ async function discover(cfg: CourseConfig, context: BrowserContext): Promise<voi
   await openPage(page, d.url);
   const hrefs = await page.$$eval(d.linkSelector, (as) => as.map((a) => (a as HTMLAnchorElement).href));
   const include = d.include ? new RegExp(d.include) : null;
-  const urls = [...new Set(hrefs.map((h) => h.split('#')[0]))].filter((u) => !include || include.test(u));
+  const normalize = (h: string): string => {
+    try {
+      const u = new URL(h);
+      u.hash = '';
+      if (!d.keepQuery) u.search = ''; // drop tracking/session params such as ?continue=...
+      return u.href;
+    } catch {
+      return h.split('#')[0];
+    }
+  };
+  const urls = [...new Set(hrefs.map(normalize))].filter((u) => !include || include.test(u));
   log('chapters:');
   urls.forEach((u, i) => {
     const slug = new URL(u).pathname.split('/').filter(Boolean).pop() ?? `chapter-${i + 1}`;
